@@ -181,21 +181,29 @@
       animation: pulse-ring 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
     }
 
-    /* 声音动效条 (Header Visualizer) */
+    /* 高级频谱律动分析动效 (Engine Visualizer) */
     .sound-bar {
-      width: 3px;
-      height: 14px;
-      background: linear-gradient(to top, #6366f1, #a855f7);
-      border-radius: 3px;
-      animation: soundWave 1.2s ease-in-out infinite alternate;
+      width: 3.5px;
+      height: 18px;
+      background: linear-gradient(to top, #4f46e5, #8b5cf6, #06b6d4);
+      border-radius: 9999px;
+      transform-origin: bottom;
+      animation: soundWave 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+      box-shadow: 0 0 8px rgba(99, 102, 241, 0.28);
     }
-    .sound-bar:nth-child(2) { animation-delay: 0.2s; height: 18px; }
-    .sound-bar:nth-child(3) { animation-delay: 0.4s; height: 10px; }
-    .sound-bar:nth-child(4) { animation-delay: 0.1s; height: 16px; }
-    .sound-bar:nth-child(5) { animation-delay: 0.3s; height: 12px; }
+    .sound-bar:nth-child(1) { animation-delay: 0.00s; height: 12px; }
+    .sound-bar:nth-child(2) { animation-delay: 0.15s; height: 22px; }
+    .sound-bar:nth-child(3) { animation-delay: 0.32s; height: 15px; }
+    .sound-bar:nth-child(4) { animation-delay: 0.08s; height: 26px; }
+    .sound-bar:nth-child(5) { animation-delay: 0.44s; height: 18px; }
+    .sound-bar:nth-child(6) { animation-delay: 0.22s; height: 24px; }
+    .sound-bar:nth-child(7) { animation-delay: 0.38s; height: 14px; }
+    .sound-bar:nth-child(8) { animation-delay: 0.12s; height: 20px; }
+    .sound-bar:nth-child(9) { animation-delay: 0.28s; height: 11px; }
     @keyframes soundWave {
-      0% { transform: scaleY(0.4); opacity: 0.6; }
-      100% { transform: scaleY(1.3); opacity: 1; }
+      0% { transform: scaleY(0.28); opacity: 0.55; }
+      50% { transform: scaleY(0.85); opacity: 0.90; }
+      100% { transform: scaleY(1.15); opacity: 1; }
     }
 
     /* 优雅入场渐现动效 */
@@ -291,16 +299,7 @@
 
       <!-- 右侧：艺术状态指示器与音律动效 -->
       <div class="flex items-center space-x-3">
-        <div class="hidden sm:flex items-center space-x-2 bg-slate-100/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-200/60 text-xs text-slate-600">
-          <div class="flex items-end space-x-1 h-3.5 px-0.5">
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-          </div>
-          <span class="font-medium text-slate-700 text-[11px] tracking-wide" id="engineStatusIndicator">AI 音律分析引擎已就绪</span>
-        </div>
+
 
         <a href="https://github.com/rz3111/jianpu-studio" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white hover:bg-indigo-600 transition shadow-sm" title="访问 GitHub 开源项目仓库">
           <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
@@ -320,37 +319,61 @@
 
   <!-- 主工作区 -->
   <main class="flex-1 max-w-[1720px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-    <!-- 顶部主功能模式切换栏 (三大核心主按钮：一眼可见、高对比度突出显示) -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 animate-fadeInUp">
-      <button id="tabAudio" onclick="switchInputTab('audio')" class="group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25 border border-indigo-500/50 transition-all duration-300 cursor-pointer text-left">
-        <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+    <!-- 顶部主功能模式切换栏 + 右侧 AI 引擎律动面板 (与下方 12 列栅格严格对齐：3个主按钮各占3列，右侧分析动效占3列) -->
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 xl:gap-6 mb-5 animate-fadeInUp items-stretch">
+      <button id="tabAudio" onclick="switchInputTab('audio')" class="sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25 border border-indigo-500/50 transition-all duration-300 cursor-pointer text-left">
+        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
         </div>
-        <div>
-          <div class="text-sm sm:text-base font-bold tracking-tight">音频转简谱</div>
-          <div class="text-[11px] opacity-85 font-medium">人声哼唱 / 录音 / 音频文件</div>
+        <div class="min-w-0">
+          <div class="text-sm font-bold tracking-tight truncate">音频转简谱</div>
+          <div class="text-[11px] opacity-85 font-medium truncate">哼唱 / 录音 / 音频文件</div>
         </div>
       </button>
 
-      <button id="tabImage" onclick="switchInputTab('image')" class="group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-white/90 hover:bg-white text-slate-700 hover:text-violet-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left">
-        <div class="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 group-hover:bg-violet-100 flex items-center justify-center flex-shrink-0 transition">
+      <button id="tabImage" onclick="switchInputTab('image')" class="sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-700 hover:text-violet-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left">
+        <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 group-hover:bg-violet-100 flex items-center justify-center flex-shrink-0 transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
         </div>
-        <div>
-          <div class="text-sm sm:text-base font-bold tracking-tight">五线谱识谱 (OMR)</div>
-          <div class="text-[11px] opacity-75 font-medium">拍照 / 截图智能定位与修谱</div>
+        <div class="min-w-0">
+          <div class="text-sm font-bold tracking-tight truncate">五线谱识谱 (OMR)</div>
+          <div class="text-[11px] opacity-75 font-medium truncate">拍照 / 截图定位与修谱</div>
         </div>
       </button>
 
-      <button id="tabXml" onclick="switchInputTab('xml')" class="group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-white/90 hover:bg-white text-slate-700 hover:text-emerald-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left" title="导入 MuseScore / Dolce 导出的标准 MusicXML 电子乐谱">
-        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 flex items-center justify-center flex-shrink-0 transition">
+      <button id="tabXml" onclick="switchInputTab('xml')" class="sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-700 hover:text-emerald-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left" title="导入 MuseScore / Dolce 导出的标准 MusicXML 电子乐谱">
+        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 flex items-center justify-center flex-shrink-0 transition">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         </div>
-        <div>
-          <div class="text-sm sm:text-base font-bold tracking-tight">MusicXML 导入</div>
-          <div class="text-[11px] opacity-75 font-medium">MuseScore / 悦谱无损转换</div>
+        <div class="min-w-0">
+          <div class="text-sm font-bold tracking-tight truncate">MusicXML 导入</div>
+          <div class="text-[11px] opacity-75 font-medium truncate">MuseScore / 悦谱无损转</div>
         </div>
       </button>
+
+      <!-- 右侧：精致 AI 音律分析动态指示卡片 (位于右侧栏正上方，含高级频谱动效) -->
+      <div class="sm:col-span-12 lg:col-span-3 art-glass rounded-2xl px-4 py-2.5 flex items-center justify-between border border-indigo-200/70 bg-gradient-to-r from-white/95 via-indigo-50/40 to-violet-50/50 shadow-sm overflow-hidden relative">
+        <div class="flex items-center space-x-3 min-w-0">
+          <div class="flex items-end space-x-1 h-7 px-1.5 py-1 rounded-xl bg-indigo-950/5 border border-indigo-200/50 flex-shrink-0">
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+            <div class="sound-bar"></div>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center space-x-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600/90">AI AUDIO ENGINE</span>
+            </div>
+            <div id="engineStatusIndicator" class="text-xs font-semibold text-slate-700 truncate mt-0.5">AI 音律分析引擎已就绪</div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6">
@@ -608,41 +631,45 @@
           <div id="playbackExportDock" class="art-glass rounded-2xl px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 shadow-md shadow-slate-900/5 border border-slate-200/90 bg-white/95 backdrop-blur-xl w-full flex-nowrap">
             <!-- 播放/暂停 与 停止 控制 -->
             <div class="flex items-center space-x-1.5 sm:space-x-2 flex-shrink-0">
-              <button id="btnPlayToggle" onclick="togglePlayback()" class="play-glow-btn inline-flex items-center px-3.5 sm:px-4 py-2 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer whitespace-nowrap shadow-sm transition-all duration-200">
+              <button id="btnPlayToggle" onclick="togglePlayback()" class="play-glow-btn inline-flex items-center px-3 py-1.5 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer whitespace-nowrap shadow-sm transition-all duration-200">
                 <svg id="playIcon" class="w-4 h-4 mr-1.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 <span id="playBtnText">播放</span>
               </button>
-              <button id="btnStop" onclick="stopPlayback()" class="inline-flex items-center px-3 py-2 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/90 rounded-xl transition border border-slate-200/80 cursor-pointer shadow-2xs whitespace-nowrap text-xs sm:text-sm font-semibold" title="彻底停止播放并复位至开头">
+              <button id="btnStop" onclick="stopPlayback()" class="inline-flex items-center px-2.5 py-1.5 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/90 rounded-xl transition border border-slate-200/80 cursor-pointer shadow-2xs whitespace-nowrap text-xs sm:text-sm font-semibold" title="彻底停止播放并复位至开头">
                 <svg class="w-3.5 h-3.5 mr-1 text-slate-600" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
                 <span>停止</span>
               </button>
+              <select id="selectPlaybackTimbre" onchange="STATE.playbackTimbre=this.value" title="切换播放音色" class="px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl border border-slate-200/80 shadow-2xs cursor-pointer focus:outline-none">
+                <option value="piano" selected>🎹 钢琴</option>
+                <option value="synth">🎵 柔和</option>
+              </select>
             </div>
 
             <div class="h-6 w-px bg-slate-200 hidden sm:block flex-shrink-0 mx-0.5"></div>
 
             <!-- 导出功能按钮矩阵 (音频模式下隐藏双谱对照按钮) -->
             <div class="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto py-0.5">
-              <button id="btnDockDualScore" onclick="openDualScoreModal()" class="hidden inline-flex items-center px-2.5 sm:px-3 py-2 text-xs font-bold text-indigo-700 bg-indigo-50/90 hover:bg-indigo-100/90 rounded-xl transition border border-indigo-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="打开简谱与五线谱对照查看与同步播放二级页面">
+              <button id="btnDockDualScore" onclick="openDualScoreModal()" class="hidden inline-flex items-center px-2 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50/90 hover:bg-indigo-100/90 rounded-xl transition border border-indigo-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="打开简谱与五线谱对照查看与同步播放二级页面">
                 <svg class="w-3.5 h-3.5 mr-1 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
                 <span>双谱对照</span>
               </button>
-              <button onclick="exportJianpuPng()" class="inline-flex items-center px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出高清出版级简谱图片">
+              <button onclick="exportJianpuPng()" class="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出高清出版级简谱图片">
                 <svg class="w-3.5 h-3.5 mr-1 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 <span>图片</span>
               </button>
-              <button onclick="exportJianpuSvg()" class="inline-flex items-center px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出矢量 SVG 乐谱 (矢量无损缩放 / 出版印刷排版)">
+              <button onclick="exportJianpuSvg()" class="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出矢量 SVG 乐谱 (矢量无损缩放 / 出版印刷排版)">
                 <svg class="w-3.5 h-3.5 mr-1 text-cyan-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
                 <span>矢量 SVG</span>
               </button>
-              <button onclick="exportMidiFile()" class="inline-flex items-center px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="下载标准 MIDI 乐谱文件">
+              <button onclick="exportMidiFile()" class="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="下载标准 MIDI 乐谱文件">
                 <svg class="w-3.5 h-3.5 mr-1 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
                 <span>MIDI</span>
               </button>
-              <button onclick="exportMusicXml()" class="inline-flex items-center px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出行业标准 MusicXML (可直接导入 MuseScore / Dolce悦谱 / Finale / Sibelius)">
+              <button onclick="exportMusicXml()" class="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出行业标准 MusicXML (可直接导入 MuseScore / Dolce悦谱 / Finale / Sibelius)">
                 <svg class="w-3.5 h-3.5 mr-1 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                 <span>MusicXML</span>
               </button>
-              <button onclick="copyJianpuText()" class="inline-flex items-center px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="复制纯文本简谱符号代码">
+              <button onclick="copyJianpuText()" class="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="复制纯文本简谱符号代码">
                 <svg class="w-3.5 h-3.5 mr-1 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                 <span>复制代码</span>
               </button>
@@ -765,7 +792,7 @@
             </div>
 
             <!-- 点击单个音符后，精准弹出在对应音符正下方的微型编辑栏 -->
-            <div id="noteEditorBar" class="hidden absolute z-40 px-3 py-2 bg-white/98 backdrop-blur-xl border border-indigo-300 rounded-2xl flex flex-wrap items-center gap-1.5 shadow-xl shadow-indigo-500/20 max-w-full" style="top: 0; left: 0;">
+            <div id="noteEditorBar" class="hidden absolute z-40 px-2.5 py-1.5 bg-white/98 backdrop-blur-xl border border-indigo-300 rounded-2xl inline-flex flex-nowrap items-center gap-1.5 shadow-xl shadow-indigo-500/20 w-max max-w-[calc(100%-8px)] overflow-x-auto" style="top: 0; left: 0;">
               <div class="flex items-center space-x-1.5 text-xs font-bold text-indigo-950 flex-shrink-0 pr-1 border-r border-slate-200">
                 <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
                 <span>#<span id="editNoteIndex" class="font-mono text-indigo-600 font-bold">1</span></span>
@@ -774,7 +801,7 @@
                   <span>从此音播放</span>
                 </button>
               </div>
-              <div class="flex items-center gap-1 flex-wrap">
+              <div class="flex items-center gap-1 flex-nowrap">
                 <button onclick="adjustSelectedNote('pitch', 1)" class="px-2 py-1 bg-indigo-50/90 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold rounded-lg border border-indigo-200 cursor-pointer transition whitespace-nowrap">音高+1</button>
                 <button onclick="adjustSelectedNote('pitch', -1)" class="px-2 py-1 bg-indigo-50/90 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold rounded-lg border border-indigo-200 cursor-pointer transition whitespace-nowrap">音高-1</button>
                 <button onclick="adjustSelectedNote('octave', 1)" class="px-2 py-1 bg-indigo-50/90 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold rounded-lg border border-indigo-200 cursor-pointer transition whitespace-nowrap">高八度</button>
@@ -986,7 +1013,7 @@
           </button>
 
           <!-- 停止 按钮 -->
-          <button onclick="stopPlayback()" class="inline-flex items-center px-3 py-2 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition border border-slate-200/80 cursor-pointer text-xs font-semibold whitespace-nowrap" title="停止播放并复位">
+          <button onclick="stopPlayback()" class="inline-flex items-center px-2.5 py-1.5 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition border border-slate-200/80 cursor-pointer text-xs font-semibold whitespace-nowrap" title="停止播放并复位">
             <svg class="w-3.5 h-3.5 mr-1 text-slate-600" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
             <span>停止</span>
           </button>
@@ -1188,7 +1215,8 @@
       pitchContourData: null, // 音高与音符时序，用于 Piano Roll 绘制
       previewZoom: 1.0,       // 大图预览缩放倍率
       currentPreviewType: null, // 当前大图预览类型: 'waveform' | 'pitch' | 'omr'
-      analysisRunId: 0          // 用于取消已经过时的长音频分析任务
+      analysisRunId: 0,         // 用于取消已经过时的长音频分析任务
+      playbackTimbre: 'piano'   // 播放音色: 'piano' | 'synth'
     };
 
     // 各大调基准 MIDI (C4 = 60)
@@ -1272,7 +1300,7 @@
       const centerSwitcher = document.getElementById('centerViewSwitcher');
       const dockDualBtn = document.getElementById('btnDockDualScore');
 
-      const baseInactive = 'group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-white/90 hover:bg-white text-slate-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left';
+      const baseInactive = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left';
 
       if (tabAudio) tabAudio.className = baseInactive + ' hover:text-indigo-700';
       if (tabImage) tabImage.className = baseInactive + ' hover:text-violet-700';
@@ -1283,13 +1311,13 @@
       if (panelXml) panelXml.classList.add('hidden');
 
       if (tab === 'audio') {
-        if (tabAudio) tabAudio.className = 'group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25 border border-indigo-500/50 transition-all duration-300 cursor-pointer text-left';
+        if (tabAudio) tabAudio.className = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25 border border-indigo-500/50 transition-all duration-300 cursor-pointer text-left';
         if (panelAudio) panelAudio.classList.remove('hidden');
         if (centerSwitcher) centerSwitcher.classList.add('hidden');
         if (dockDualBtn) dockDualBtn.classList.add('hidden');
         switchCenterView('jianpu');
       } else if (tab === 'image') {
-        if (tabImage) tabImage.className = 'group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-500/25 border border-violet-500/50 transition-all duration-300 cursor-pointer text-left';
+        if (tabImage) tabImage.className = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-500/25 border border-violet-500/50 transition-all duration-300 cursor-pointer text-left';
         if (panelImage) panelImage.classList.remove('hidden');
         if (centerSwitcher) {
           centerSwitcher.classList.remove('hidden');
@@ -1300,7 +1328,7 @@
           switchCenterView('omr');
         }
       } else if (tab === 'xml') {
-        if (tabXml) tabXml.className = 'group relative flex items-center justify-center sm:justify-start space-x-3.5 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/25 border border-emerald-500/50 transition-all duration-300 cursor-pointer text-left';
+        if (tabXml) tabXml.className = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/25 border border-emerald-500/50 transition-all duration-300 cursor-pointer text-left';
         if (panelXml) panelXml.classList.remove('hidden');
         if (centerSwitcher) centerSwitcher.classList.add('hidden');
         if (dockDualBtn) dockDualBtn.classList.add('hidden');
@@ -4632,6 +4660,7 @@
       const wrapper = document.getElementById('jianpuScoreWrapper');
       if (!bar || !wrapper || idx < 0) return;
 
+      bar.style.left = '0px';
       bar.classList.remove('hidden');
       const tokenEl = document.querySelector(`.note-token-${idx}`);
       if (!tokenEl) return;
@@ -4908,7 +4937,7 @@
 
       if (isPlaying) {
         if (btn) {
-          btn.className = 'inline-flex items-center px-3.5 sm:px-4 py-2 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer whitespace-nowrap shadow-md shadow-amber-500/25 transition bg-amber-500 hover:bg-amber-600';
+          btn.className = 'inline-flex items-center px-3 py-1.5 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer whitespace-nowrap shadow-md shadow-amber-500/25 transition bg-amber-500 hover:bg-amber-600';
         }
         if (textEl) textEl.textContent = '暂停';
         if (iconEl) iconEl.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
@@ -4920,7 +4949,7 @@
         if (dualIconEl) dualIconEl.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
       } else {
         if (btn) {
-          btn.className = 'play-glow-btn inline-flex items-center px-3.5 sm:px-4 py-2 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer whitespace-nowrap shadow-sm transition';
+          btn.className = 'play-glow-btn inline-flex items-center px-3 py-1.5 text-white text-xs sm:text-sm font-semibold rounded-xl cursor-pointer whitespace-nowrap shadow-sm transition';
         }
         if (textEl) textEl.textContent = '播放';
         if (iconEl) iconEl.innerHTML = '<path d="M8 5v14l11-7z"/>';
@@ -4967,45 +4996,104 @@
     function playSynthTone(ctx, freq, startTime, duration) {
       if (!STATE.playbackMasterGain) return;
 
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const osc3 = ctx.createOscillator();
+      const timbre = STATE.playbackTimbre || 'piano';
       const noteGain = ctx.createGain();
 
-      osc1.type = 'triangle';
-      osc2.type = 'sine';
-      osc3.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, startTime);
-      osc2.frequency.setValueAtTime(freq * 2, startTime);
-      osc3.frequency.setValueAtTime(freq * 3, startTime);
+      if (timbre === 'piano') {
+        // 物理建模钢琴音色：击弦泛音瞬态 + 动态低通滤波器 + 微失谐多弦共振 + 自然指数衰减
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const osc3 = ctx.createOscillator();
+        const osc4 = ctx.createOscillator();
 
-      const subGain2 = ctx.createGain();
-      subGain2.gain.value = 0.28;
-      const subGain3 = ctx.createGain();
-      subGain3.gain.value = 0.12;
+        osc1.type = 'triangle';
+        osc2.type = 'sawtooth';
+        osc3.type = 'sine';
+        osc4.type = 'sine';
 
-      osc1.connect(noteGain);
-      osc2.connect(subGain2);
-      subGain2.connect(noteGain);
-      osc3.connect(subGain3);
-      subGain3.connect(noteGain);
+        osc1.frequency.setValueAtTime(freq, startTime);
+        osc2.frequency.setValueAtTime(freq, startTime);
+        osc2.detune.setValueAtTime(1.8, startTime); // 模拟钢琴双弦轻微失谐共振
+        osc3.frequency.setValueAtTime(freq * 2, startTime);
+        osc4.frequency.setValueAtTime(freq * 3, startTime);
 
-      const attack = 0.015;
-      const decay = duration * 0.75;
-      noteGain.gain.setValueAtTime(0, startTime);
-      noteGain.gain.linearRampToValueAtTime(0.42, startTime + attack);
-      noteGain.gain.exponentialRampToValueAtTime(0.001, startTime + attack + decay);
+        const g1 = ctx.createGain(); g1.gain.value = 0.55;
+        const g2 = ctx.createGain(); g2.gain.value = 0.16;
+        const g3 = ctx.createGain(); g3.gain.value = 0.24;
+        const g4 = ctx.createGain(); g4.gain.value = 0.09;
 
-      noteGain.connect(STATE.playbackMasterGain);
+        // 动态琴槌击弦低通滤波器 (起音亮，随后高频泛音自然收拢)
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        const brightCutoff = Math.min(8500, freq * 8.5);
+        const warmCutoff = Math.min(3200, freq * 2.4);
+        filter.frequency.setValueAtTime(brightCutoff, startTime);
+        filter.frequency.exponentialRampToValueAtTime(warmCutoff, startTime + Math.min(0.45, duration * 0.7));
+        filter.Q.value = 1.1;
 
-      osc1.start(startTime);
-      osc2.start(startTime);
-      osc3.start(startTime);
-      osc1.stop(startTime + attack + decay);
-      osc2.stop(startTime + attack + decay);
-      osc3.stop(startTime + attack + decay);
+        osc1.connect(g1); g1.connect(filter);
+        osc2.connect(g2); g2.connect(filter);
+        osc3.connect(g3); g3.connect(filter);
+        osc4.connect(g4); g4.connect(filter);
+        filter.connect(noteGain);
 
-      STATE.activeOscillators.push(osc1, osc2, osc3);
+        const attack = 0.006;
+        const sustainLevel = 0.28;
+        const decayTime = Math.max(0.28, duration * 0.95);
+        noteGain.gain.setValueAtTime(0.0001, startTime);
+        noteGain.gain.linearRampToValueAtTime(0.48, startTime + attack);
+        noteGain.gain.exponentialRampToValueAtTime(sustainLevel, startTime + 0.08);
+        noteGain.gain.exponentialRampToValueAtTime(0.001, startTime + attack + decayTime);
+
+        noteGain.connect(STATE.playbackMasterGain);
+
+        const stopAt = startTime + attack + decayTime + 0.02;
+        [osc1, osc2, osc3, osc4].forEach(o => {
+          o.start(startTime);
+          o.stop(stopAt);
+        });
+        STATE.activeOscillators.push(osc1, osc2, osc3, osc4);
+      } else {
+        // 柔和电子合成音色
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const osc3 = ctx.createOscillator();
+
+        osc1.type = 'triangle';
+        osc2.type = 'sine';
+        osc3.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, startTime);
+        osc2.frequency.setValueAtTime(freq * 2, startTime);
+        osc3.frequency.setValueAtTime(freq * 3, startTime);
+
+        const subGain2 = ctx.createGain();
+        subGain2.gain.value = 0.28;
+        const subGain3 = ctx.createGain();
+        subGain3.gain.value = 0.12;
+
+        osc1.connect(noteGain);
+        osc2.connect(subGain2);
+        subGain2.connect(noteGain);
+        osc3.connect(subGain3);
+        subGain3.connect(noteGain);
+
+        const attack = 0.015;
+        const decay = duration * 0.75;
+        noteGain.gain.setValueAtTime(0, startTime);
+        noteGain.gain.linearRampToValueAtTime(0.42, startTime + attack);
+        noteGain.gain.exponentialRampToValueAtTime(0.001, startTime + attack + decay);
+
+        noteGain.connect(STATE.playbackMasterGain);
+
+        osc1.start(startTime);
+        osc2.start(startTime);
+        osc3.start(startTime);
+        osc1.stop(startTime + attack + decay);
+        osc2.stop(startTime + attack + decay);
+        osc3.stop(startTime + attack + decay);
+
+        STATE.activeOscillators.push(osc1, osc2, osc3);
+      }
     }
 
     function stopPlayback() {
