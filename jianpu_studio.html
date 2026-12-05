@@ -181,29 +181,32 @@
       animation: pulse-ring 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
     }
 
-    /* 高级频谱律动分析动效 (Engine Visualizer) */
+    /* 高级流光频谱律动分析动效 (Transparent Engine Visualizer) */
     .sound-bar {
       width: 3.5px;
-      height: 18px;
-      background: linear-gradient(to top, #4f46e5, #8b5cf6, #06b6d4);
+      height: 22px;
+      background: linear-gradient(to top, #4f46e5 0%, #8b5cf6 52%, #06b6d4 100%);
       border-radius: 9999px;
-      transform-origin: bottom;
-      animation: soundWave 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
-      box-shadow: 0 0 8px rgba(99, 102, 241, 0.28);
+      transform-origin: center;
+      animation: soundWave 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.30);
     }
-    .sound-bar:nth-child(1) { animation-delay: 0.00s; height: 12px; }
-    .sound-bar:nth-child(2) { animation-delay: 0.15s; height: 22px; }
-    .sound-bar:nth-child(3) { animation-delay: 0.32s; height: 15px; }
-    .sound-bar:nth-child(4) { animation-delay: 0.08s; height: 26px; }
-    .sound-bar:nth-child(5) { animation-delay: 0.44s; height: 18px; }
-    .sound-bar:nth-child(6) { animation-delay: 0.22s; height: 24px; }
-    .sound-bar:nth-child(7) { animation-delay: 0.38s; height: 14px; }
-    .sound-bar:nth-child(8) { animation-delay: 0.12s; height: 20px; }
-    .sound-bar:nth-child(9) { animation-delay: 0.28s; height: 11px; }
+    .sound-bar:nth-child(1)  { animation-delay: 0.00s; height: 10px; }
+    .sound-bar:nth-child(2)  { animation-delay: 0.14s; height: 18px; }
+    .sound-bar:nth-child(3)  { animation-delay: 0.28s; height: 26px; }
+    .sound-bar:nth-child(4)  { animation-delay: 0.06s; height: 16px; }
+    .sound-bar:nth-child(5)  { animation-delay: 0.36s; height: 30px; }
+    .sound-bar:nth-child(6)  { animation-delay: 0.18s; height: 22px; }
+    .sound-bar:nth-child(7)  { animation-delay: 0.45s; height: 28px; }
+    .sound-bar:nth-child(8)  { animation-delay: 0.10s; height: 18px; }
+    .sound-bar:nth-child(9)  { animation-delay: 0.30s; height: 26px; }
+    .sound-bar:nth-child(10) { animation-delay: 0.20s; height: 14px; }
+    .sound-bar:nth-child(11) { animation-delay: 0.40s; height: 22px; }
+    .sound-bar:nth-child(12) { animation-delay: 0.08s; height: 12px; }
     @keyframes soundWave {
-      0% { transform: scaleY(0.28); opacity: 0.55; }
+      0% { transform: scaleY(0.28); opacity: 0.45; }
       50% { transform: scaleY(0.85); opacity: 0.90; }
-      100% { transform: scaleY(1.15); opacity: 1; }
+      100% { transform: scaleY(1.12); opacity: 1; }
     }
 
     /* 优雅入场渐现动效 */
@@ -319,59 +322,51 @@
 
   <!-- 主工作区 -->
   <main class="flex-1 max-w-[1720px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-    <!-- 顶部主功能模式切换栏 + 右侧 AI 引擎律动面板 (与下方 12 列栅格严格对齐：3个主按钮各占3列，右侧分析动效占3列) -->
-    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 xl:gap-6 mb-5 animate-fadeInUp items-stretch">
-      <button id="tabAudio" onclick="switchInputTab('audio')" class="sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25 border border-indigo-500/50 transition-all duration-300 cursor-pointer text-left">
-        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
+    <!-- 顶部主功能胶囊切换栏 (总宽度与左侧栏完全一致) + 右侧通透 AI 律动动效 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 mb-4 items-center animate-fadeInUp">
+      <!-- 左侧：三联胶囊主按钮组 (严格对齐左侧栏宽度) -->
+      <div class="col-span-12 lg:col-span-4 xl:col-span-3">
+        <div class="grid grid-cols-3 bg-white/95 backdrop-blur-md p-1.5 rounded-full border border-slate-200/90 shadow-md shadow-indigo-500/10 gap-1">
+          <button id="tabAudio" onclick="switchInputTab('audio')" class="py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
+            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
+            <span>音频转谱</span>
+          </button>
+          <button id="tabImage" onclick="switchInputTab('image')" class="py-2 px-2 text-xs font-semibold rounded-full text-slate-600 hover:text-violet-700 hover:bg-violet-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
+            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span>五线谱识谱</span>
+          </button>
+          <button id="tabXml" onclick="switchInputTab('xml')" class="py-2 px-2 text-xs font-semibold rounded-full text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap" title="导入 MuseScore / Dolce 导出的标准 MusicXML 电子乐谱">
+            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            <span>MusicXML</span>
+          </button>
         </div>
-        <div class="min-w-0">
-          <div class="text-sm font-bold tracking-tight truncate">音频转简谱</div>
-          <div class="text-[11px] opacity-85 font-medium truncate">哼唱 / 录音 / 音频文件</div>
-        </div>
-      </button>
+      </div>
 
-      <button id="tabImage" onclick="switchInputTab('image')" class="sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-700 hover:text-violet-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left">
-        <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 group-hover:bg-violet-100 flex items-center justify-center flex-shrink-0 transition">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-        </div>
-        <div class="min-w-0">
-          <div class="text-sm font-bold tracking-tight truncate">五线谱识谱 (OMR)</div>
-          <div class="text-[11px] opacity-75 font-medium truncate">拍照 / 截图定位与修谱</div>
-        </div>
-      </button>
+      <!-- 中间占位留白 -->
+      <div class="hidden xl:block xl:col-span-6"></div>
 
-      <button id="tabXml" onclick="switchInputTab('xml')" class="sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-700 hover:text-emerald-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left" title="导入 MuseScore / Dolce 导出的标准 MusicXML 电子乐谱">
-        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 flex items-center justify-center flex-shrink-0 transition">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      <!-- 右侧：无外框通透 AI 音律分析动态效果 (直接悬浮于右侧栏上方，无圆角矩形边框) -->
+      <div class="col-span-12 lg:col-span-8 xl:col-span-3 flex items-center justify-between lg:justify-end space-x-3.5 px-1">
+        <div class="flex items-center space-x-1.5 h-8">
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
+          <div class="sound-bar"></div>
         </div>
-        <div class="min-w-0">
-          <div class="text-sm font-bold tracking-tight truncate">MusicXML 导入</div>
-          <div class="text-[11px] opacity-75 font-medium truncate">MuseScore / 悦谱无损转</div>
-        </div>
-      </button>
-
-      <!-- 右侧：精致 AI 音律分析动态指示卡片 (位于右侧栏正上方，含高级频谱动效) -->
-      <div class="sm:col-span-12 lg:col-span-3 art-glass rounded-2xl px-4 py-2.5 flex items-center justify-between border border-indigo-200/70 bg-gradient-to-r from-white/95 via-indigo-50/40 to-violet-50/50 shadow-sm overflow-hidden relative">
-        <div class="flex items-center space-x-3 min-w-0">
-          <div class="flex items-end space-x-1 h-7 px-1.5 py-1 rounded-xl bg-indigo-950/5 border border-indigo-200/50 flex-shrink-0">
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
-            <div class="sound-bar"></div>
+        <div class="text-left min-w-0">
+          <div class="flex items-center space-x-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></span>
+            <span class="text-[10px] font-bold uppercase tracking-widest text-indigo-600/90">AI AUDIO ENGINE</span>
           </div>
-          <div class="min-w-0">
-            <div class="flex items-center space-x-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></span>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600/90">AI AUDIO ENGINE</span>
-            </div>
-            <div id="engineStatusIndicator" class="text-xs font-semibold text-slate-700 truncate mt-0.5">AI 音律分析引擎已就绪</div>
-          </div>
+          <div id="engineStatusIndicator" class="text-xs font-semibold text-slate-700 truncate">AI 音律分析引擎已就绪</div>
         </div>
       </div>
     </div>
@@ -615,10 +610,11 @@
             </button>
           </div>
 
-          <!-- 右侧：双谱对照视听纯文字按钮 (无图标、纯文字轻量按钮) -->
-          <div class="flex items-center pr-2">
-            <button onclick="openDualScoreModal()" class="text-xs font-semibold text-slate-600 hover:text-indigo-600 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition cursor-pointer" title="打开简谱与五线谱对照查看、双谱同步视听与播放二级页面">
-              双谱对照视听
+          <!-- 右侧：醒目双谱对照视听主按钮 -->
+          <div class="flex items-center pr-1">
+            <button onclick="openDualScoreModal()" class="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-md shadow-indigo-500/25 hover:shadow-indigo-500/40 transition cursor-pointer" title="打开简谱与五线谱对照查看、双谱同步视听与播放二级页面">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
+              <span>双谱对照视听</span>
             </button>
           </div>
         </div>
@@ -649,10 +645,6 @@
 
             <!-- 导出功能按钮矩阵 (音频模式下隐藏双谱对照按钮) -->
             <div class="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto py-0.5">
-              <button id="btnDockDualScore" onclick="openDualScoreModal()" class="hidden inline-flex items-center px-2 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50/90 hover:bg-indigo-100/90 rounded-xl transition border border-indigo-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="打开简谱与五线谱对照查看与同步播放二级页面">
-                <svg class="w-3.5 h-3.5 mr-1 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
-                <span>双谱对照</span>
-              </button>
               <button onclick="exportJianpuPng()" class="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 rounded-xl transition border border-slate-200/80 shadow-2xs cursor-pointer whitespace-nowrap flex-shrink-0" title="导出高清出版级简谱图片">
                 <svg class="w-3.5 h-3.5 mr-1 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 <span>图片</span>
@@ -676,35 +668,12 @@
             </div>
           </div>
 
-          <!-- 2. 五线谱交互修谱操作栏 (处于五线谱修谱时在上方展示) -->
-          <div id="omrBottomDock" class="hidden px-3.5 sm:px-4 py-2.5 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl flex flex-col space-y-2 shadow-md shadow-slate-900/5 w-full animate-fadeInUp">
-            <div class="flex items-center justify-between gap-2 w-full flex-wrap sm:flex-nowrap">
-              <div class="flex items-center space-x-1.5 flex-shrink-0">
-                <span class="text-xs text-slate-400 whitespace-nowrap">选中:</span>
-                <span id="omrSelectedNoteBadge" class="font-mono-score font-bold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 text-xs border border-indigo-200 whitespace-nowrap">未选择</span>
-              </div>
-              <div class="flex items-center gap-1.5 flex-wrap flex-shrink-0">
-                <button onclick="omrAdjustPitch(1)" title="升半音 (+半音)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-amber-700 text-xs font-mono font-bold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">♯ +半音</button>
-                <button onclick="omrAdjustPitch(-1)" title="降半音 (-半音)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-amber-700 text-xs font-mono font-bold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">♭ -半音</button>
-                <button onclick="omrAdjustDiatonic(1)" title="向上移动一个音级 (如 1->2)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-indigo-700 text-xs font-semibold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">↑ 高一度</button>
-                <button onclick="omrAdjustDiatonic(-1)" title="向下移动一个音级 (如 2->1)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-indigo-700 text-xs font-semibold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">↓ 低一度</button>
-                <button onclick="omrCycleDuration()" title="切换时值 (全/二分/四分/八分)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-emerald-700 text-xs font-semibold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">♩ 切换时值</button>
-                <button onclick="omrDeleteSelectedNote()" title="删除当前音符" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold rounded-xl border border-rose-200 cursor-pointer shadow-2xs transition whitespace-nowrap">🗑️ 删除此音</button>
-                <button id="omrDeleteBatchBtn" onclick="omrDeleteSelectedNotes()" title="批量删除框选的音符" class="hidden px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl border border-rose-600 cursor-pointer shadow-2xs transition whitespace-nowrap">🗑️ 删除所选 (<span id="omrSelectedCount">0</span>)</button>
-              </div>
-            </div>
-            <div class="w-full pt-1.5 border-t border-slate-100/90 flex items-center justify-center">
-              <button onclick="confirmOmrAndSwitchToJianpu()" class="w-full sm:w-auto px-10 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm hover:shadow transition flex items-center justify-center space-x-2 cursor-pointer whitespace-nowrap">
-                <span>✨ 确认谱面，生成出版级简谱 →</span>
-              </button>
-            </div>
-          </div>
         </div>
 
         <!-- ======================================================== -->
         <!-- 视图 A：五线谱原图定位与交互修谱大图工作台 (全宽展开，舒适交互) -->
         <!-- ======================================================== -->
-        <div id="centerOmrWorkspace" class="hidden art-glass rounded-2xl p-5 sm:p-7 flex-1 flex flex-col space-y-4 animate-fadeInUp pb-6 sm:pb-8">
+        <div id="centerOmrWorkspace" class="hidden art-glass rounded-2xl p-5 sm:p-7 flex-1 flex flex-col space-y-4 animate-fadeInUp pb-28 sm:pb-32">
           
           <!-- 顶栏说明与标注框勾选 (已移除多余的确认按钮) -->
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 pb-3">
@@ -712,7 +681,7 @@
               <h3 class="text-base sm:text-lg font-bold text-slate-900">
                 五线谱原图高精定位与交互修谱
               </h3>
-              <p class="text-xs text-slate-500 mt-0.5">在大图上直接微调音级、补音或删除杂质；核对无误后在上方操作栏确认生成简谱</p>
+              <p class="text-xs text-slate-500 mt-0.5">在大图上直接微调音级、补音或删除杂质；核对无误后在底部悬浮栏确认生成简谱</p>
             </div>
             <label class="inline-flex items-center text-xs text-indigo-600 font-semibold cursor-pointer">
               <input type="checkbox" id="toggleOmrOverlay" checked onchange="renderOmrCanvas()" class="rounded text-indigo-600 mr-1.5">
@@ -725,7 +694,7 @@
             <!-- 第 1 行：操作指南 -->
             <div class="text-xs text-slate-600 bg-slate-50/90 border border-slate-200/80 rounded-xl px-3.5 py-2.5 leading-relaxed w-full">
               <span class="font-semibold text-indigo-700">💡 交互修谱指南：</span>
-              点击音符选中；按住音符上下拖动可直接变音并实时试听；点击空白区域直接补音；<span class="font-semibold text-violet-700">按住鼠标拖拽拉框可批量框选或自动补提取音符</span>；按键盘 Delete 键删除杂质。
+              点击音符选中；按住音符上下拖动可直接变音并实时试听；双击空白区域补加单音；<span class="font-semibold text-violet-700">按住鼠标拖拽拉框可批量框选或自动补提取音符</span>；按键盘 Delete 键删除杂质。
             </div>
             <!-- 第 2 行：标注框颜色图例说明 (清晰说明不同颜色框框代表的含义) -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs bg-slate-50/90 border border-slate-200/80 rounded-xl px-3.5 py-2 w-full text-slate-700">
@@ -759,7 +728,7 @@
           </div>
 
           <!-- 宽屏大图乐谱画布容器 (居中高清晰度，支持滚动) -->
-          <div class="w-full min-h-[400px] max-h-[680px] overflow-auto bg-slate-900/5 rounded-2xl border border-slate-200/90 p-4 flex items-center justify-center shadow-inner relative group select-none">
+          <div class="w-full min-h-[400px] max-h-[720px] overflow-auto bg-slate-900/5 rounded-2xl border border-slate-200/90 p-4 flex flex-col items-center justify-start shadow-inner relative group select-none">
             <canvas id="omrCanvas" style="max-width: 100%; height: auto; object-fit: contain; display: block; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); cursor: crosshair;"></canvas>
           </div>
         </div>
@@ -826,6 +795,33 @@
             <textarea id="rawJianpuInput" rows="2" onchange="parseRawJianpuText(this.value)" class="w-full font-mono-score text-xs bg-slate-50/80 border border-slate-200 rounded-xl p-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition shadow-inner" placeholder="1 1 5 5 | 6 6 5 - | ..."></textarea>
           </div>
 
+        </div>
+
+        <!-- 五线谱交互修谱底部固定悬浮栏 -->
+        <div class="sticky bottom-4 z-40 w-full pointer-events-auto">
+          <!-- 2. 五线谱交互修谱操作栏 (处于五线谱修谱时固定悬浮在中间底部) -->
+          <div id="omrBottomDock" class="hidden px-3.5 sm:px-4 py-2.5 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl flex flex-col space-y-2 shadow-md shadow-slate-900/5 w-full animate-fadeInUp">
+            <div class="flex items-center justify-between gap-2 w-full flex-wrap sm:flex-nowrap">
+              <div class="flex items-center space-x-1.5 flex-shrink-0">
+                <span class="text-xs text-slate-400 whitespace-nowrap">选中:</span>
+                <span id="omrSelectedNoteBadge" class="font-mono-score font-bold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700 text-xs border border-indigo-200 whitespace-nowrap">未选择</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap flex-shrink-0">
+                <button onclick="omrAdjustPitch(1)" title="升半音 (+半音)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-amber-700 text-xs font-mono font-bold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">♯ +半音</button>
+                <button onclick="omrAdjustPitch(-1)" title="降半音 (-半音)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-amber-700 text-xs font-mono font-bold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">♭ -半音</button>
+                <button onclick="omrAdjustDiatonic(1)" title="向上移动一个音级 (如 1->2)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-indigo-700 text-xs font-semibold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">↑ 高一度</button>
+                <button onclick="omrAdjustDiatonic(-1)" title="向下移动一个音级 (如 2->1)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-indigo-700 text-xs font-semibold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">↓ 低一度</button>
+                <button onclick="omrCycleDuration()" title="切换时值 (全/二分/四分/八分)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-emerald-700 text-xs font-semibold rounded-xl border border-slate-200/80 cursor-pointer shadow-2xs transition whitespace-nowrap">♩ 切换时值</button>
+                <button onclick="omrDeleteSelectedNote()" title="删除当前音符" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold rounded-xl border border-rose-200 cursor-pointer shadow-2xs transition whitespace-nowrap">🗑️ 删除此音</button>
+                <button id="omrDeleteBatchBtn" onclick="omrDeleteSelectedNotes()" title="批量删除框选的音符" class="hidden px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl border border-rose-600 cursor-pointer shadow-2xs transition whitespace-nowrap">🗑️ 删除所选 (<span id="omrSelectedCount">0</span>)</button>
+              </div>
+            </div>
+            <div class="w-full pt-1.5 border-t border-slate-100/90 flex items-center justify-center">
+              <button onclick="confirmOmrAndSwitchToJianpu()" class="w-full sm:w-auto px-10 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm hover:shadow transition flex items-center justify-center space-x-2 cursor-pointer whitespace-nowrap">
+                <span>✨ 确认谱面，生成出版级简谱 →</span>
+              </button>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -1298,40 +1294,36 @@
       const panelImage = document.getElementById('panelImage');
       const panelXml = document.getElementById('panelXml');
       const centerSwitcher = document.getElementById('centerViewSwitcher');
-      const dockDualBtn = document.getElementById('btnDockDualScore');
 
-      const baseInactive = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-700 shadow-sm hover:shadow-md border border-slate-200/80 transition-all duration-300 cursor-pointer text-left';
+      const baseInactive = 'py-2 px-2 text-xs font-semibold rounded-full text-slate-600 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
 
-      if (tabAudio) tabAudio.className = baseInactive + ' hover:text-indigo-700';
-      if (tabImage) tabImage.className = baseInactive + ' hover:text-violet-700';
-      if (tabXml) tabXml.className = baseInactive + ' hover:text-emerald-700';
+      if (tabAudio) tabAudio.className = baseInactive + ' hover:text-indigo-700 hover:bg-indigo-50/70';
+      if (tabImage) tabImage.className = baseInactive + ' hover:text-violet-700 hover:bg-violet-50/70';
+      if (tabXml) tabXml.className = baseInactive + ' hover:text-emerald-700 hover:bg-emerald-50/70';
 
       if (panelAudio) panelAudio.classList.add('hidden');
       if (panelImage) panelImage.classList.add('hidden');
       if (panelXml) panelXml.classList.add('hidden');
 
       if (tab === 'audio') {
-        if (tabAudio) tabAudio.className = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25 border border-indigo-500/50 transition-all duration-300 cursor-pointer text-left';
+        if (tabAudio) tabAudio.className = 'py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
         if (panelAudio) panelAudio.classList.remove('hidden');
         if (centerSwitcher) centerSwitcher.classList.add('hidden');
-        if (dockDualBtn) dockDualBtn.classList.add('hidden');
         switchCenterView('jianpu');
       } else if (tab === 'image') {
-        if (tabImage) tabImage.className = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-500/25 border border-violet-500/50 transition-all duration-300 cursor-pointer text-left';
+        if (tabImage) tabImage.className = 'py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
         if (panelImage) panelImage.classList.remove('hidden');
         if (centerSwitcher) {
           centerSwitcher.classList.remove('hidden');
           centerSwitcher.classList.add('flex');
         }
-        if (dockDualBtn) dockDualBtn.classList.remove('hidden');
         if (STATE.omrData && STATE.omrData.img) {
           switchCenterView('omr');
         }
       } else if (tab === 'xml') {
-        if (tabXml) tabXml.className = 'sm:col-span-4 lg:col-span-3 group relative flex items-center space-x-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/25 border border-emerald-500/50 transition-all duration-300 cursor-pointer text-left';
+        if (tabXml) tabXml.className = 'py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
         if (panelXml) panelXml.classList.remove('hidden');
         if (centerSwitcher) centerSwitcher.classList.add('hidden');
-        if (dockDualBtn) dockDualBtn.classList.add('hidden');
         switchCenterView('jianpu');
       }
     }
@@ -3558,8 +3550,10 @@
           const boxH = Math.abs(sb.currentY - sb.startY);
 
           if (dragDist < 8) {
-            // 位移小于 8px：判定为单次点击，在五线谱上补加单音
-            addSingleNoteAt(sb.startX, sb.startY);
+            // 单击空白处不再自动添加音符（防止误触），仅清除选中状态；双击空白处才补加单音
+            STATE.omrData.selectedNoteIndex = null;
+            STATE.omrData.selectedNoteIndices = [];
+            updateOmrToolbarBadge();
           } else if (boxW >= 8 && boxH >= 8) {
             const minX = Math.min(sb.startX, sb.currentX);
             const maxX = Math.max(sb.startX, sb.currentX);
@@ -3581,6 +3575,20 @@
               extractNotesFromSelectedRegion(minX, maxX, minY, maxY);
             }
           }
+          renderOmrCanvas();
+        }
+      });
+
+      // 双击空白区域精准补加单音 (避免单击误触)
+      canvas.addEventListener('dblclick', (e) => {
+        if (!STATE.omrData || !STATE.omrData.notes) return;
+        const coords = getCanvasCoords(e);
+        const hitIdx = STATE.omrData.notes.findIndex(n => {
+          const b = n.box;
+          return coords.x >= b.x - 4 && coords.x <= b.x + b.w + 4 && coords.y >= b.y - 4 && coords.y <= b.y + b.h + 4;
+        });
+        if (hitIdx === -1) {
+          addSingleNoteAt(coords.x, coords.y);
           renderOmrCanvas();
         }
       });
