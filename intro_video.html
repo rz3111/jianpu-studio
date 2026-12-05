@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>简谱工坊 · Jianpu Studio | 产品介绍演示视频</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #050816;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .font-serif-art { font-family: 'Noto Serif SC', serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+    /* 动态极光背景 */
+    .aurora-bg {
+      position: absolute;
+      inset: -20%;
+      background:
+        radial-gradient(circle at 20% 30%, rgba(99, 102, 241, 0.28), transparent 45%),
+        radial-gradient(circle at 80% 25%, rgba(168, 85, 247, 0.25), transparent 45%),
+        radial-gradient(circle at 50% 80%, rgba(6, 182, 212, 0.20), transparent 50%);
+      filter: blur(48px);
+      animation: auroraDrift 14s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    @keyframes auroraDrift {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-3%, 4%) scale(1.08); }
+    }
+
+    /* 电影宽银幕黑边与舞台 */
+    .stage-container {
+      width: min(1200px, 95vw);
+      aspect-ratio: 16 / 9;
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      background: linear-gradient(145deg, #0b1024 0%, #0f172a 55%, #111827 100%);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.10);
+    }
+
+    /* 网格底纹 */
+    .tech-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      padding: 48px 60px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: scale(0.97) translateY(12px);
+    }
+    .scene.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1) translateY(0);
+    }
+
+    /* 扫描线特效 */
+    .scan-beam {
+      position: absolute;
+      left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #a855f7, transparent);
+      box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.55);
+      transition: top 0.1s linear;
+    }
+
+    /* 频谱条 */
+    .vis-bar {
+      width: 6px;
+      border-radius: 999px;
+      background: linear-gradient(to top, #4f46e5, #a855f7, #06b6d4);
+      transition: height 0.08s ease;
+    }
+
+    /* 字幕栏 */
+    .subtitle-pill {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.45);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-screen flex flex-col items-center justify-center p-3 sm:p-6 relative">
+
+  <div class="aurora-bg"></div>
+
+  <!-- 顶部导航条 -->
+  <div class="w-full max-w-[1200px] flex items-center justify-between mb-3 z-20 px-1">
+    <div class="flex items-center space-x-2.5">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center font-mono-code font-bold text-xs shadow-lg">1=C</div>
+      <span class="font-bold text-sm sm:text-base tracking-tight text-white">简谱工坊 · 产品宣传片</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">45s Interactive Video</span>
+    </div>
+    <a href="index.html" class="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition">
+      <span>进入简谱工坊</span>
+      <span>→</span>
+    </a>
+  </div>
+
+  <!-- 16:9 视频舞台 -->
+  <div id="videoStage" class="stage-container z-10">
+    <div class="tech-grid"></div>
+
+    <!-- 右上角章节角标 -->
+    <div class="absolute top-5 right-6 z-30 flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-slate-200">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span id="chapterBadge">01 · 品牌亮相</span>
+    </div>
+
+    <!-- ==================== SCENE 1: 开场 (0s - 6s) ==================== -->
+    <div id="scene-0" class="scene active items-center text-center">
+      <div class="w-20 h-20 rounded-3xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-cyan-400 flex items-center justify-center shadow-2xl shadow-indigo-500/40 mb-6 animate-bounce" style="animation-duration: 2.6s;">
+        <span class="font-mono-code text-2xl font-black text-white">1=C</span>
+      </div>
+      <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-bold tracking-widest uppercase mb-4">
+        Pure Client-Side AI Music Studio
+      </div>
+      <h1 class="text-4xl sm:text-6xl font-black tracking-tight bg-gradient-to-r from-white via-indigo-100 to-cyan-200 bg-clip-text text-transparent mb-4">
+        简谱工坊 · Jianpu Studio
+      </h1>
+      <p class="text-base sm:text-xl text-slate-300 max-w-2xl leading-relaxed">
+        集<span class="text-indigo-300 font-bold">人声音频转谱</span>、<span class="text-violet-300 font-bold">五线谱光学识谱 (OMR)</span> 与<span class="text-emerald-300 font-bold">出版级简谱排版</span>于一体的现代音乐工作台
+      </p>
+      <div class="mt-8 flex items-center space-x-4 text-xs text-slate-400 font-mono-code">
+        <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">✓ 零外部依赖</span>
+        <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">✓ 浏览器本地运行</span>
+        <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">✓ 物理钢琴音色试听</span>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 2: 音频转简谱 (6s - 15s) ==================== -->
+    <div id="scene-1" class="scene">
+      <div class="grid grid-cols-12 gap-8 items-center">
+        <div class="col-span-5 space-y-4">
+          <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold">
+            <span>🎙️ 核心引擎 01</span>
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
+            高精度<br/><span class="text-indigo-400">音频 / 哼唱转简谱</span>
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            融合 <span class="text-cyan-300 font-semibold">Multi-Candidate pYIN</span> 与全局 <span class="text-violet-300 font-semibold">Viterbi 路径解码</span>，彻底抑制八度乱跳与颤音误切；结合 SuperFlux 起音与节拍网格量化，节奏稳如节拍器。
+          </p>
+          <div class="space-y-2 pt-1 text-xs text-slate-300">
+            <div class="flex items-center space-x-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>自动识别调号与 BPM，支持五声/大调智能吸附</span></div>
+            <div class="flex items-center space-x-2"><span class="w-2 h-2 rounded-full bg-cyan-400"></span><span>绿/黄/红置信度实时标注，点击音符即刻微调</span></div>
+          </div>
+        </div>
+        <div class="col-span-7 bg-slate-900/80 border border-white/10 rounded-2xl p-6 shadow-2xl space-y-5">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span class="font-mono-code text-cyan-300">AUDIO WAVEFORM & PITCH VITERBI</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">BPM 108 · 1=C</span>
+          </div>
+          <!-- 动态频谱柱 -->
+          <div id="scene1Bars" class="h-24 flex items-end justify-between gap-1.5 px-2 bg-black/30 rounded-xl p-3 border border-white/5">
+          </div>
+          <!-- 转换出的简谱输出卡片 -->
+          <div class="bg-white rounded-xl p-4 text-slate-900 shadow-inner">
+            <div class="text-[11px] font-bold text-indigo-600 mb-2">实时生成出版级简谱：</div>
+            <div id="scene1Notes" class="font-mono-code text-2xl font-bold tracking-widest flex items-center space-x-3">
+              <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">1</span>
+              <span>1</span><span>5</span><span>5</span><span class="text-slate-400">|</span>
+              <span>6</span><span>6</span><span>5</span><span class="text-slate-400">-</span><span class="text-slate-400">|</span>
+              <span class="text-emerald-600">4</span><span class="text-emerald-600">4</span><span class="text-emerald-600">3</span><span class="text-emerald-600">3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 3: 五线谱 OMR 识图 (15s - 25s) ==================== -->
+    <div id="scene-2" class="scene">
+      <div class="grid grid-cols-12 gap-8 items-center">
+        <div class="col-span-7 bg-white rounded-2xl p-5 shadow-2xl relative overflow-hidden text-slate-900">
+          <!-- 扫描激光线 -->
+          <div id="omrScanBeam" class="scan-beam" style="top: 20%;"></div>
+          <div class="text-xs font-bold text-slate-500 mb-3 flex items-center justify-between">
+            <span>五线谱大图交互修谱工作台</span>
+            <span class="text-indigo-600 font-mono-code">高/中/低置信度框图例</span>
+          </div>
+          <!-- 模拟五线谱线与识别框 -->
+          <div class="relative py-8 px-4 bg-slate-50 rounded-xl border border-slate-200">
+            <div class="space-y-3">
+              <div class="h-[1.5px] bg-slate-800 w-full"></div>
+              <div class="h-[1.5px] bg-slate-800 w-full"></div>
+              <div class="h-[1.5px] bg-slate-800 w-full"></div>
+              <div class="h-[1.5px] bg-slate-800 w-full"></div>
+              <div class="h-[1.5px] bg-slate-800 w-full"></div>
+            </div>
+            <!-- 识别框演示 -->
+            <div id="omrDemoBoxes" class="absolute inset-0 flex items-center justify-around px-10">
+              <div class="w-8 h-7 border-2 border-emerald-500 bg-emerald-500/20 rounded flex items-center justify-center relative">
+                <span class="absolute -top-5 px-1.5 py-0.2 bg-emerald-600 text-white text-[10px] font-bold rounded">1♩</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+              <div class="w-8 h-7 border-2 border-emerald-500 bg-emerald-500/20 rounded flex items-center justify-center relative -translate-y-3">
+                <span class="absolute -top-5 px-1.5 py-0.2 bg-emerald-600 text-white text-[10px] font-bold rounded">3♩</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+              <div class="w-8 h-7 border-2 border-amber-500 bg-amber-500/20 rounded flex items-center justify-center relative -translate-y-6">
+                <span class="absolute -top-5 px-1.5 py-0.2 bg-amber-600 text-white text-[10px] font-bold rounded">5𝅗𝅥</span>
+                <div class="w-3.5 h-2.5 border-2 border-slate-900 rounded-full -rotate-12"></div>
+              </div>
+              <div class="w-8 h-7 border-2 border-indigo-600 bg-indigo-600/25 rounded flex items-center justify-center relative translate-y-1 shadow-md">
+                <span class="absolute -top-5 px-1.5 py-0.2 bg-indigo-700 text-white text-[10px] font-bold rounded">2♩</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+            </div>
+          </div>
+          <!-- 图例条 -->
+          <div class="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-600">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 border-2 border-emerald-500 bg-emerald-500/20 inline-block"></span>绿框: 高置信</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 border-2 border-amber-500 bg-amber-500/20 inline-block"></span>黄框: 建议核对</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 border-2 border-rose-500 bg-rose-500/20 inline-block"></span>红框: 疑似杂质</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 border-2 border-indigo-600 bg-indigo-600/25 inline-block"></span>蓝框: 当前选中</span>
+          </div>
+        </div>
+        <div class="col-span-5 space-y-4">
+          <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-violet-500/20 border border-violet-400/30 text-violet-300 text-xs font-bold">
+            <span>🎼 核心引擎 02</span>
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
+            五线谱识图 OMR<br/><span class="text-violet-400">与交互式修谱</span>
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            谱号、拍号、符杠智能隔离不误判；双通道精准召回实心与空心二分音符。支持<span class="text-white font-semibold">上下拖动改音</span>、<span class="text-white font-semibold">双击空白补音</span>、<span class="text-white font-semibold">拉框批量删除</span>。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 4: 双谱对照 & 钢琴音色 (25s - 33s) ==================== -->
+    <div id="scene-3" class="scene">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 text-xs font-bold mb-2">
+          <span>🎹 核心体验 03</span>
+        </div>
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-white">
+          双谱同步对照视听 · <span class="text-cyan-400">物理建模钢琴音色</span>
+        </h2>
+      </div>
+      <div class="grid grid-cols-2 gap-6">
+        <div class="bg-white/95 rounded-2xl p-5 text-slate-900 shadow-2xl border border-white/60">
+          <div class="text-xs font-bold text-violet-700 mb-3">左侧：五线谱原图实时追踪</div>
+          <div class="h-28 bg-slate-100 rounded-xl flex items-center justify-around px-6 relative">
+            <div class="w-9 h-9 rounded-lg border-2 border-emerald-500 bg-emerald-500/15 flex items-center justify-center font-bold text-xs">1</div>
+            <div id="dualPulseLeft" class="w-10 h-10 rounded-lg border-2 border-amber-500 bg-amber-500/30 flex items-center justify-center font-bold text-sm shadow-lg scale-110 transition">5</div>
+            <div class="w-9 h-9 rounded-lg border-2 border-emerald-500 bg-emerald-500/15 flex items-center justify-center font-bold text-xs">6</div>
+          </div>
+        </div>
+        <div class="bg-white/95 rounded-2xl p-5 text-slate-900 shadow-2xl border border-white/60">
+          <div class="text-xs font-bold text-indigo-700 mb-3">右侧：简谱高亮联动 + 从此音播放</div>
+          <div class="h-28 bg-slate-50 rounded-xl flex items-center justify-around px-6 font-mono-code text-2xl font-bold">
+            <span class="text-slate-700">1</span>
+            <span id="dualPulseRight" class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-700 border-2 border-amber-400 shadow-md scale-110 transition">5</span>
+            <span class="text-slate-700">6</span>
+          </div>
+        </div>
+      </div>
+      <div class="mt-5 text-center text-sm text-slate-300">
+        内置 <span class="text-white font-semibold">击弦瞬态低通滤波 + 微失谐多弦共振</span> 钢琴合成器，支持点击任意音符“从此音播放”。
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 5: 多格式导入导出 (33s - 40s) ==================== -->
+    <div id="scene-4" class="scene items-center text-center">
+      <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold mb-3">
+        <span>📦 核心生态 04</span>
+      </div>
+      <h2 class="text-3xl sm:text-4xl font-extrabold text-white mb-6">
+        MusicXML 无损互通 · 出版级全格式导出
+      </h2>
+      <div class="grid grid-cols-5 gap-4 w-full max-w-4xl">
+        <div class="bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col items-center space-y-2">
+          <div class="text-3xl">🖼️</div>
+          <div class="font-bold text-sm">高清 PNG</div>
+          <div class="text-[11px] text-slate-400">2x 高分出版图</div>
+        </div>
+        <div class="bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col items-center space-y-2">
+          <div class="text-3xl">📐</div>
+          <div class="font-bold text-sm">矢量 SVG</div>
+          <div class="text-[11px] text-slate-400">无损放大印刷</div>
+        </div>
+        <div class="bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col items-center space-y-2">
+          <div class="text-3xl">🎹</div>
+          <div class="font-bold text-sm">标准 MIDI</div>
+          <div class="text-[11px] text-slate-400">DAW 编曲导入</div>
+        </div>
+        <div class="bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col items-center space-y-2">
+          <div class="text-3xl">📄</div>
+          <div class="font-bold text-sm">MusicXML</div>
+          <div class="text-[11px] text-slate-400">MuseScore 互通</div>
+        </div>
+        <div class="bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col items-center space-y-2">
+          <div class="text-3xl">📋</div>
+          <div class="font-bold text-sm">纯文本简谱</div>
+          <div class="text-[11px] text-slate-400">双向实时编辑</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 6: 结尾 (40s - 45s) ==================== -->
+    <div id="scene-5" class="scene items-center text-center">
+      <div class="text-xs font-bold tracking-widest text-indigo-300 uppercase mb-3">Ready To Create</div>
+      <h2 class="text-4xl sm:text-5xl font-black font-serif-art text-white mb-4">
+        让每一段旋律，都能被优雅地记录
+      </h2>
+      <p class="text-slate-300 text-base mb-8">简谱工坊 · Jianpu Studio — 开源、纯净、专业</p>
+      <div class="flex items-center space-x-4">
+        <button onclick="restartVideo()" class="px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm transition cursor-pointer">
+          ↺ 重播宣传片
+        </button>
+        <a href="index.html" class="px-8 py-3 rounded-full bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white font-bold text-sm shadow-xl shadow-indigo-500/35 transition">
+          ✨ 立即打开简谱工坊 →
+        </a>
+      </div>
+    </div>
+
+    <!-- 底部电影字幕 -->
+    <div class="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 max-w-2xl w-[90%] text-center pointer-events-none">
+      <div id="subtitleText" class="subtitle-pill inline-block px-5 py-2 rounded-full text-xs sm:text-sm font-medium text-slate-100">
+        欢迎来到「简谱工坊」—— 您的纯前端智能音乐转谱工作台
+      </div>
+    </div>
+  </div>
+
+  <!-- 播放器控制栏 -->
+  <div class="w-full max-w-[1200px] mt-4 bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl px-4 py-3 flex flex-col space-y-2.5 z-20 shadow-2xl">
+    <!-- 进度条 -->
+    <div class="flex items-center space-x-3">
+      <span id="timeCurrent" class="font-mono-code text-xs text-slate-300 w-11">00:00</span>
+      <div id="progressTrack" onclick="seekFromClick(event)" class="flex-1 h-2 bg-white/10 rounded-full relative cursor-pointer group">
+        <div id="progressFill" class="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 rounded-full w-0 transition-none"></div>
+        <div id="progressThumb" class="w-3.5 h-3.5 rounded-full bg-white shadow-md absolute top-1/2 -translate-y-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition" style="left: 0%;"></div>
+      </div>
+      <span class="font-mono-code text-xs text-slate-400 w-11 text-right">00:45</span>
+    </div>
+
+    <!-- 控制按钮与章节跳转 -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center space-x-2">
+        <button id="btnPlayPause" onclick="toggleVideoPlay()" class="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer">
+          <span id="playPauseIcon">⏸</span>
+          <span id="playPauseLabel">暂停</span>
+        </button>
+        <button id="btnAudioMute" onclick="toggleBgm()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold transition cursor-pointer">
+          🔇 开启钢琴配乐
+        </button>
+      </div>
+
+      <!-- 章节快捷跳转 -->
+      <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+        <button onclick="jumpToTime(0)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer">01 开场</button>
+        <button onclick="jumpToTime(6)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer">02 音频转谱</button>
+        <button onclick="jumpToTime(15)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer">03 五线谱OMR</button>
+        <button onclick="jumpToTime(25)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer">04 双谱钢琴</button>
+        <button onclick="jumpToTime(33)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer">05 全格式导出</button>
+        <button onclick="jumpToTime(40)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 transition cursor-pointer">06 结语</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_DURATION = 45.0;
+    const SCENES = [
+      { id: 'scene-0', start: 0,  end: 6,  title: '01 · 品牌亮相', sub: '欢迎来到「简谱工坊」—— 您的纯前端智能音乐转谱工作台' },
+      { id: 'scene-1', start: 6,  end: 15, title: '02 · 音频转简谱', sub: 'pYIN 多候选 + Viterbi 全局音高追踪，轻松应对人声哼唱与八度跳变' },
+      { id: 'scene-2', start: 15, end: 25, title: '03 · 五线谱 OMR', sub: '智能过滤谱号与符杠，绿/黄/红/蓝四色置信度提示，支持拖拽与双击补音' },
+      { id: 'scene-3', start: 25, end: 33, title: '04 · 双谱对照视听', sub: '五线谱与简谱分屏联动高亮，搭配物理建模钢琴音色即时试听' },
+      { id: 'scene-4', start: 33, end: 40, title: '05 · 多格式生态', sub: '支持 MusicXML 双向互通，以及 PNG、矢量 SVG、标准 MIDI 一键导出' },
+      { id: 'scene-5', start: 40, end: 45, title: '06 · 立即体验', sub: '让每一段旋律，都能被优雅地记录 —— 简谱工坊 Jianpu Studio' }
+    ];
+
+    let currentTime = 0;
+    let isPlaying = true;
+    let lastTimestamp = null;
+    let bgmEnabled = false;
+    let audioCtx = null;
+    let nextNoteTick = -1;
+
+    // 初始化 Scene 1 动态频谱条
+    const barsWrap = document.getElementById('scene1Bars');
+    for (let i = 0; i < 24; i++) {
+      const b = document.createElement('div');
+      b.className = 'vis-bar';
+      b.style.height = '20%';
+      barsWrap.appendChild(b);
+    }
+
+    // 柔和钢琴背景音乐合成器 (《小星星》主题变奏琶音)
+    const BGM_MELODY = [60, 64, 67, 72, 69, 67, 65, 64, 62, 65, 64, 62, 60, 67, 72, 67];
+    function playPianoBgmNote(midi) {
+      if (!bgmEnabled) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const freq = 440 * Math.pow(2, (midi - 69) / 12);
+
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(freq * 6, now);
+      filter.frequency.exponentialRampToValueAtTime(freq * 2, now + 0.35);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.12, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.7);
+    }
+
+    function toggleBgm() {
+      bgmEnabled = !bgmEnabled;
+      const btn = document.getElementById('btnAudioMute');
+      btn.textContent = bgmEnabled ? '🔊 钢琴配乐已开启' : '🔇 开启钢琴配乐';
+      if (bgmEnabled && !audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+    }
+
+    function formatTime(sec) {
+      const s = Math.floor(sec);
+      return `00:${s < 10 ? '0' + s : s}`;
+    }
+
+    function updateFrame(t) {
+      const pct = Math.min(100, (t / TOTAL_DURATION) * 100);
+      document.getElementById('progressFill').style.width = `${pct}%`;
+      document.getElementById('progressThumb').style.left = `${pct}%`;
+      document.getElementById('timeCurrent').textContent = formatTime(t);
+
+      // 切换分镜
+      let activeIdx = 0;
+      for (let i = 0; i < SCENES.length; i++) {
+        const sc = SCENES[i];
+        const el = document.getElementById(sc.id);
+        if (t >= sc.start && (t < sc.end || (i === SCENES.length - 1 && t <= TOTAL_DURATION))) {
+          el.classList.add('active');
+          activeIdx = i;
+        } else {
+          el.classList.remove('active');
+        }
+      }
+      document.getElementById('chapterBadge').textContent = SCENES[activeIdx].title;
+      document.getElementById('subtitleText').textContent = SCENES[activeIdx].sub;
+
+      // Scene 1 动态频谱柱动画
+      if (activeIdx === 1) {
+        const bars = barsWrap.children;
+        for (let i = 0; i < bars.length; i++) {
+          const val = 20 + 70 * Math.abs(Math.sin(t * 4.2 + i * 0.45));
+          bars[i].style.height = `${Math.round(val)}%`;
+        }
+      }
+
+      // Scene 2 激光扫描线动画
+      if (activeIdx === 2) {
+        const scanPct = 15 + 70 * (0.5 + 0.5 * Math.sin((t - 15) * 1.8));
+        document.getElementById('omrScanBeam').style.top = `${scanPct}%`;
+      }
+
+      // Scene 3 双谱脉冲联动
+      if (activeIdx === 3) {
+        const beat = Math.floor(t * 2) % 2 === 0;
+        const l = document.getElementById('dualPulseLeft');
+        const r = document.getElementById('dualPulseRight');
+        l.style.transform = beat ? 'scale(1.14)' : 'scale(1.0)';
+        r.style.transform = beat ? 'scale(1.14)' : 'scale(1.0)';
+      }
+
+      // 背景钢琴配乐节拍触发
+      if (isPlaying && bgmEnabled) {
+        const tick = Math.floor(t * 2.0);
+        if (tick !== nextNoteTick) {
+          nextNoteTick = tick;
+          playPianoBgmNote(BGM_MELODY[tick % BGM_MELODY.length]);
+        }
+      }
+    }
+
+    function loop(timestamp) {
+      if (lastTimestamp !== null && isPlaying) {
+        const dt = (timestamp - lastTimestamp) / 1000;
+        currentTime += dt;
+        if (currentTime >= TOTAL_DURATION) {
+          currentTime = TOTAL_DURATION;
+          isPlaying = false;
+          document.getElementById('playPauseIcon').textContent = '▶';
+          document.getElementById('playPauseLabel').textContent = '重播';
+        }
+      }
+      lastTimestamp = timestamp;
+      updateFrame(currentTime);
+      requestAnimationFrame(loop);
+    }
+
+    function toggleVideoPlay() {
+      if (currentTime >= TOTAL_DURATION) {
+        currentTime = 0;
+      }
+      isPlaying = !isPlaying;
+      document.getElementById('playPauseIcon').textContent = isPlaying ? '⏸' : '▶';
+      document.getElementById('playPauseLabel').textContent = isPlaying ? '暂停' : '播放';
+    }
+
+    function restartVideo() {
+      currentTime = 0;
+      isPlaying = true;
+      document.getElementById('playPauseIcon').textContent = '⏸';
+      document.getElementById('playPauseLabel').textContent = '暂停';
+    }
+
+    function jumpToTime(sec) {
+      currentTime = Math.max(0, Math.min(TOTAL_DURATION, sec));
+      isPlaying = true;
+      document.getElementById('playPauseIcon').textContent = '⏸';
+      document.getElementById('playPauseLabel').textContent = '暂停';
+      updateFrame(currentTime);
+    }
+
+    function seekFromClick(e) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      currentTime = ratio * TOTAL_DURATION;
+      updateFrame(currentTime);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
