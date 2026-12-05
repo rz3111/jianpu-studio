@@ -326,18 +326,21 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 mb-4 items-center animate-fadeInUp">
       <!-- 左侧：三联胶囊主按钮组 (严格对齐左侧栏宽度) -->
       <div class="col-span-12 lg:col-span-4 xl:col-span-3">
-        <div class="grid grid-cols-3 bg-white/95 backdrop-blur-md p-1.5 rounded-full border border-slate-200/90 shadow-md shadow-indigo-500/10 gap-1">
-          <button id="tabAudio" onclick="switchInputTab('audio')" class="py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
+        <div class="grid grid-cols-2 sm:grid-cols-4 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl sm:rounded-full border border-slate-200/90 shadow-md shadow-indigo-500/10 gap-1">
+          <button id="tabAudio" onclick="switchInputTab('audio')" class="py-2 px-1.5 text-[11px] font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
             <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
             <span>音频转谱</span>
           </button>
-          <button id="tabImage" onclick="switchInputTab('image')" class="py-2 px-2 text-xs font-semibold rounded-full text-slate-600 hover:text-violet-700 hover:bg-violet-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
+          <button id="tabImage" onclick="switchInputTab('image')" class="py-2 px-1.5 text-[11px] font-semibold rounded-full text-slate-600 hover:text-violet-700 hover:bg-violet-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
             <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-            <span>五线谱识谱</span>
+            <span>五线谱</span>
           </button>
-          <button id="tabXml" onclick="switchInputTab('xml')" class="py-2 px-2 text-xs font-semibold rounded-full text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap" title="导入 MuseScore / Dolce 导出的标准 MusicXML 电子乐谱">
+          <button id="tabXml" onclick="switchInputTab('xml')" class="py-2 px-1.5 text-[11px] font-semibold rounded-full text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap" title="导入 MuseScore / Dolce 导出的标准 MusicXML 电子乐谱">
             <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             <span>MusicXML</span>
+          </button>
+          <button id="tabAiCreate" onclick="switchInputTab('aiCreate')" class="py-2 px-1.5 text-[11px] font-semibold rounded-full text-slate-600 hover:text-amber-700 hover:bg-amber-50/70 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap" title="粘贴或输入 AI 生成的简谱文本代码">
+            <span>✨ Ai辅助新建</span>
           </button>
         </div>
       </div>
@@ -515,6 +518,24 @@
               </div>
             </div>
 
+            <!-- AI 视觉深度识谱 (直连 Gemini Vision，内置 tools/ai_omr.py 同款能力) -->
+            <div class="bg-gradient-to-br from-indigo-50/90 via-violet-50/70 to-fuchsia-50/60 border border-indigo-200/80 rounded-2xl p-3 shadow-2xs space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-indigo-950 flex items-center space-x-1">
+                  <span>🤖 AI 视觉深度识谱</span>
+                  <span class="text-[10px] font-semibold bg-indigo-600 text-white px-1.5 py-0.5 rounded-full">高精多声部</span>
+                </span>
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[10px] text-indigo-600 hover:underline font-medium">获取 Key ↗</a>
+              </div>
+              <input id="geminiApiKeyInput" type="password" oninput="saveGeminiApiKey(this.value)" placeholder="输入 Gemini API Key（仅存本地浏览器）" class="w-full text-[11px] px-2.5 py-1.5 rounded-xl bg-white/90 border border-indigo-200/80 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 font-mono" />
+              <button id="btnRunGeminiOmr" onclick="runGeminiVisionOmr()" class="w-full py-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-xl font-semibold text-xs transition shadow-xs cursor-pointer flex items-center justify-center space-x-1.5">
+                <span>✨ AI 深度识谱当前五线谱</span>
+              </button>
+              <p class="text-[10px] text-slate-500 leading-relaxed">
+                适合复杂多声部、钢琴大谱表与带调号/休止符乐谱；直连 Gemini 视觉模型转成 MusicXML 后自动排版为简谱。
+              </p>
+            </div>
+
             <!-- 左侧状态导向卡 (五线谱展开于中间大图工作台) -->
             <div id="omrLeftStatusCard" class="hidden bg-gradient-to-br from-violet-50/90 to-indigo-50/70 border border-violet-200/80 rounded-2xl p-3.5 space-y-2.5 text-xs shadow-2xs">
               <div class="font-bold text-violet-950 flex items-center justify-between">
@@ -589,6 +610,42 @@
                   🎻 欢乐颂
                 </button>
               </div>
+            </div>
+          </div>
+
+          <!-- Panel 4: Ai辅助新建 (粘贴/输入简谱文本 + 实时同步与播放双向高亮) -->
+          <div id="panelAiCreate" class="space-y-3.5 hidden">
+            <div class="flex items-center justify-between bg-amber-50/80 border border-amber-200/80 rounded-2xl p-3">
+              <div>
+                <div class="text-xs font-bold text-amber-950 flex items-center space-x-1.5">
+                  <span>⚡ 实时同步模式</span>
+                </div>
+                <div class="text-[10px] text-amber-700/90 mt-0.5">开启后输入即渲染，播放时两侧同步高亮</div>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="aiSyncModeToggle" onchange="onAiSyncModeToggle()" class="sr-only peer">
+                <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+              </label>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs px-0.5">
+                <span class="font-semibold text-slate-700">简谱文本输入框</span>
+                <button onclick="clearAiCreateInput()" class="text-[11px] text-slate-400 hover:text-rose-600 transition cursor-pointer">清空</button>
+              </div>
+              <textarea id="aiCreateInput" rows="7" oninput="onAiCreateTextInput()" class="w-full font-mono-score text-xs bg-white/95 border border-amber-200/90 rounded-2xl p-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition shadow-inner leading-relaxed" placeholder="在此粘贴或输入简谱文本代码...&#10;例如：&#10;3,_ 6,_ 7,_ 1_ 7,_ 6,_ | 5,-- |"></textarea>
+            </div>
+
+            <button id="btnAiCreateConfirm" onclick="applyAiCreateText(true)" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl font-bold text-xs shadow-sm transition cursor-pointer flex items-center justify-center space-x-1.5">
+              <span>✨ 确认生成简谱</span>
+            </button>
+
+            <div id="aiSyncTokensWrapper" class="hidden bg-white/90 border border-slate-200/80 rounded-2xl p-3 space-y-2 shadow-2xs">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                <span>🎵 同步高亮序列（点击可定位音符）</span>
+                <span id="aiSyncTokenCount" class="font-mono text-amber-600">0 音</span>
+              </div>
+              <div id="aiSyncPreviewTokens" class="flex flex-wrap gap-1 max-h-44 overflow-y-auto pr-1 text-[11px] font-mono-score"></div>
             </div>
           </div>
         </div>
@@ -1212,7 +1269,9 @@
       previewZoom: 1.0,       // 大图预览缩放倍率
       currentPreviewType: null, // 当前大图预览类型: 'waveform' | 'pitch' | 'omr'
       analysisRunId: 0,         // 用于取消已经过时的长音频分析任务
-      playbackTimbre: 'piano'   // 播放音色: 'piano' | 'synth'
+      playbackTimbre: 'piano',  // 播放音色: 'piano' | 'synth'
+      currentInputTab: 'audio', // 当前左侧主模式: 'audio' | 'image' | 'xml' | 'aiCreate'
+      isSyncingFromAiCreate: false
     };
 
     // 各大调基准 MIDI (C4 = 60)
@@ -1287,31 +1346,36 @@
     }
 
     function switchInputTab(tab) {
+      STATE.currentInputTab = tab;
       const tabAudio = document.getElementById('tabAudio');
       const tabImage = document.getElementById('tabImage');
       const tabXml = document.getElementById('tabXml');
+      const tabAiCreate = document.getElementById('tabAiCreate');
       const panelAudio = document.getElementById('panelAudio');
       const panelImage = document.getElementById('panelImage');
       const panelXml = document.getElementById('panelXml');
+      const panelAiCreate = document.getElementById('panelAiCreate');
       const centerSwitcher = document.getElementById('centerViewSwitcher');
 
-      const baseInactive = 'py-2 px-2 text-xs font-semibold rounded-full text-slate-600 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
+      const baseInactive = 'py-2 px-1.5 text-[11px] font-semibold rounded-full text-slate-600 transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
 
       if (tabAudio) tabAudio.className = baseInactive + ' hover:text-indigo-700 hover:bg-indigo-50/70';
       if (tabImage) tabImage.className = baseInactive + ' hover:text-violet-700 hover:bg-violet-50/70';
       if (tabXml) tabXml.className = baseInactive + ' hover:text-emerald-700 hover:bg-emerald-50/70';
+      if (tabAiCreate) tabAiCreate.className = baseInactive + ' hover:text-amber-700 hover:bg-amber-50/70';
 
       if (panelAudio) panelAudio.classList.add('hidden');
       if (panelImage) panelImage.classList.add('hidden');
       if (panelXml) panelXml.classList.add('hidden');
+      if (panelAiCreate) panelAiCreate.classList.add('hidden');
 
       if (tab === 'audio') {
-        if (tabAudio) tabAudio.className = 'py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
+        if (tabAudio) tabAudio.className = 'py-2 px-1.5 text-[11px] font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
         if (panelAudio) panelAudio.classList.remove('hidden');
         if (centerSwitcher) centerSwitcher.classList.add('hidden');
         switchCenterView('jianpu');
       } else if (tab === 'image') {
-        if (tabImage) tabImage.className = 'py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
+        if (tabImage) tabImage.className = 'py-2 px-1.5 text-[11px] font-bold rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
         if (panelImage) panelImage.classList.remove('hidden');
         if (centerSwitcher) {
           centerSwitcher.classList.remove('hidden');
@@ -1321,10 +1385,30 @@
           switchCenterView('omr');
         }
       } else if (tab === 'xml') {
-        if (tabXml) tabXml.className = 'py-2 px-2 text-xs font-bold rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
+        if (tabXml) tabXml.className = 'py-2 px-1.5 text-[11px] font-bold rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
         if (panelXml) panelXml.classList.remove('hidden');
         if (centerSwitcher) centerSwitcher.classList.add('hidden');
         switchCenterView('jianpu');
+      } else if (tab === 'aiCreate') {
+        if (tabAiCreate) tabAiCreate.className = 'py-2 px-1.5 text-[11px] font-bold rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap';
+        if (panelAiCreate) panelAiCreate.classList.remove('hidden');
+        if (centerSwitcher) centerSwitcher.classList.add('hidden');
+        switchCenterView('jianpu');
+
+        const aiInput = document.getElementById('aiCreateInput');
+        if (aiInput && !aiInput.value.trim()) {
+          if (STATE.isPlaying || STATE.playbackState !== 'stopped') stopPlayback();
+          STATE.notes = [];
+          STATE.selectedNoteIdx = -1;
+          const titleInput = document.getElementById('scoreTitleInput');
+          if (titleInput) titleInput.value = 'AI 辅助新建简谱';
+          const rawInput = document.getElementById('rawJianpuInput');
+          if (rawInput) rawInput.value = '';
+          renderAiSyncTokens('');
+          renderJianpuScore();
+        } else if (aiInput && aiInput.value.trim() && document.getElementById('aiSyncModeToggle')?.checked) {
+          applyAiCreateText(false);
+        }
       }
     }
 
@@ -1821,7 +1905,7 @@
           }
         }
       }
-      return minDiff <= 0.45 ? bestSnappedMidi : midiRound;
+      return minDiff <= 0.78 ? bestSnappedMidi : midiRound;
     }
 
     /**
@@ -2014,10 +2098,11 @@
           }
         }
 
-        // 音高突变触发起音 (跨度 >= 1.75 个半音，即使连音也能精准拆解为新音符)
+        // 音高突变触发起音 (跨度 >= 0.85 个半音且下帧稳定，连唱半音级进也能精准拆解为新音符)
         if (!isOnset && idx > 0 && dec.midi > 0 && decodedPath[idx - 1].midi > 0) {
           const pitchDiff = Math.abs(dec.midi - decodedPath[idx - 1].midi);
-          if (pitchDiff >= 1.75 && (rf.time - lastOnsetTime) >= 0.08) {
+          const nextStable = idx + 1 >= decodedPath.length || Math.abs((decodedPath[idx + 1]?.midi || -1) - dec.midi) <= 0.5;
+          if (pitchDiff >= 0.85 && nextStable && (rf.time - lastOnsetTime) >= 0.08) {
             isOnset = true;
             lastOnsetTime = rf.time;
             onsetTimes.push(rf.time);
@@ -2083,7 +2168,7 @@
       const secPerBeat = 60 / STATE.bpm;
       const gridStepSec = secPerBeat * STATE.quantGrid;
 
-      // 提取音符段 (以 Onset 和发声/静音切换为界)
+      // 提取音符段 (以 Onset 和发声/静音切换为界，保留半音级进)
       const segments = [];
       let curSeg = null;
 
@@ -2093,6 +2178,7 @@
           curSeg = {
             midi: f.midi,
             rawMidi: f.rawMidi,
+            rawMidis: f.rawMidi > 0 ? [f.rawMidi] : [],
             startTime: f.time,
             endTime: f.time + (hopSize / sampleRate),
             clarities: [f.clarity],
@@ -2100,15 +2186,17 @@
           };
         } else {
           const isSameState = (curSeg.midi === -1 && f.midi === -1) ||
-                              (curSeg.midi > 0 && f.midi > 0 && Math.abs(curSeg.midi - f.midi) <= 1 && !f.isOnset);
+                              (curSeg.midi > 0 && f.midi > 0 && curSeg.midi === f.midi && !f.isOnset);
           if (isSameState) {
             curSeg.endTime = f.time + (hopSize / sampleRate);
             curSeg.clarities.push(f.clarity);
+            if (f.rawMidi > 0) curSeg.rawMidis.push(f.rawMidi);
           } else {
             segments.push(curSeg);
             curSeg = {
               midi: f.midi,
               rawMidi: f.rawMidi,
+              rawMidis: f.rawMidi > 0 ? [f.rawMidi] : [],
               startTime: f.time,
               endTime: f.time + (hopSize / sampleRate),
               clarities: [f.clarity],
@@ -2134,13 +2222,40 @@
           if (distPrev <= distNext) {
             prev.endTime = seg.endTime;
             prev.clarities.push(...seg.clarities);
+            prev.rawMidis.push(...seg.rawMidis);
           } else {
             next.startTime = seg.startTime;
             next.clarities = [...seg.clarities, ...next.clarities];
+            next.rawMidis = [...seg.rawMidis, ...next.rawMidis];
           }
           continue;
         }
         mergedSegments.push(seg);
+      }
+
+      // 7.2 使用段内清晰度加权中位数重新定音高，消除起音滑音与尾音抖动偏差
+      for (const seg of mergedSegments) {
+        if (seg.midi > 0 && seg.rawMidis && seg.rawMidis.length > 0) {
+          const trim = seg.rawMidis.length >= 4 ? 1 : 0;
+          const pairs = [];
+          for (let k = trim; k < seg.rawMidis.length - trim; k++) {
+            const rm = seg.rawMidis[k];
+            const w = Math.max(0.1, seg.clarities[k] || 0.5);
+            if (rm > 0) pairs.push({ rm, w });
+          }
+          if (pairs.length > 0) {
+            pairs.sort((a, b) => a.rm - b.rm);
+            const halfW = pairs.reduce((s, p) => s + p.w, 0) * 0.5;
+            let accW = 0;
+            let medRaw = pairs[Math.floor(pairs.length / 2)].rm;
+            for (const p of pairs) {
+              accW += p.w;
+              if (accW >= halfW) { medRaw = p.rm; break; }
+            }
+            seg.rawMidi = medRaw;
+            seg.midi = Math.round(medRaw);
+          }
+        }
       }
 
       // 量化到绝对节拍网格，并吸附到乐理标准时值，消除累积时值漂移与怪异拍数
@@ -2519,6 +2634,119 @@
       if (lastLoadedSheetImg) processSheetImage(lastLoadedSheetImg);
     }
 
+    function initGeminiKeyInput() {
+      const input = document.getElementById('geminiApiKeyInput');
+      if (!input) return;
+      try {
+        const saved = localStorage.getItem('jianpu_gemini_api_key');
+        if (saved) input.value = saved;
+      } catch (e) {}
+    }
+
+    function saveGeminiApiKey(val) {
+      try {
+        localStorage.setItem('jianpu_gemini_api_key', (val || '').trim());
+      } catch (e) {}
+    }
+
+    async function runGeminiVisionOmr() {
+      const img = lastLoadedSheetImg || (STATE.omrData && STATE.omrData.img);
+      if (!img) {
+        showToast('请先上传一张五线谱图片或点击内置五线谱示例', 'warning');
+        return;
+      }
+
+      const keyInput = document.getElementById('geminiApiKeyInput');
+      let apiKey = keyInput ? keyInput.value.trim() : '';
+      if (!apiKey) {
+        try { apiKey = (localStorage.getItem('jianpu_gemini_api_key') || '').trim(); } catch (e) {}
+      }
+      if (!apiKey) {
+        if (keyInput) keyInput.focus();
+        showToast('请先输入 Gemini API Key（仅保存在本地浏览器中）', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btnRunGeminiOmr');
+      const origHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('opacity-70', 'cursor-not-allowed');
+        btn.innerHTML = '<span>⏳ AI 正在深度识谱中，请稍候...</span>';
+      }
+
+      try {
+        // 统一导出为 JPEG base64（兼容 AVIF/WEBP/超大分辨率图片）
+        const maxDim = 1800;
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        const scale = Math.max(srcW, srcH) > maxDim ? maxDim / Math.max(srcW, srcH) : 1;
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(srcW * scale));
+        c.height = Math.max(1, Math.round(srcH * scale));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const dataUrl = c.toDataURL('image/jpeg', 0.92);
+        const base64Data = dataUrl.split(',')[1];
+
+        const prompt =
+          'You are an expert Optical Music Recognition (OMR) system.\n' +
+          'Please transcribe the music notation in this image into valid, standard W3C MusicXML 3.1 Partwise score format.\n' +
+          'Requirements:\n' +
+          '1. Output ONLY the raw XML document starting with <?xml version="1.0" encoding="UTF-8"?>.\n' +
+          '2. Accurately detect clefs, key signatures (fifths), time signatures (beats & beat-type), tempo, note pitches (step, octave, alter), rests, ties, dots, and durations.\n' +
+          '3. For multi-staff or piano grand staff scores, put the primary melody in Part 1 / voice 1 so it converts cleanly to single-line Jianpu.\n' +
+          '4. Do not include markdown formatting or commentary, only standard MusicXML.';
+
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { inline_data: { mime_type: 'image/jpeg', data: base64Data } },
+                { text: prompt }
+              ]
+            }],
+            generationConfig: { temperature: 0.1 }
+          })
+        });
+
+        const data = await resp.json();
+        if (!resp.ok) {
+          const errMsg = data?.error?.message || `HTTP ${resp.status}`;
+          throw new Error(errMsg);
+        }
+
+        let xmlText = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
+        if (xmlText.startsWith('```xml')) xmlText = xmlText.slice(6);
+        else if (xmlText.startsWith('```')) xmlText = xmlText.slice(3);
+        if (xmlText.endsWith('```')) xmlText = xmlText.slice(0, -3);
+        xmlText = xmlText.trim();
+
+        if (!xmlText.includes('<score-partwise') && !xmlText.includes('<score-timewise')) {
+          throw new Error('模型未返回有效的 MusicXML 文档，请重试或换用更清晰的乐谱图片');
+        }
+
+        const curTitle = document.getElementById('scoreTitleInput')?.value?.trim() || 'AI 深度识谱乐谱';
+        parseMusicXmlString(xmlText, curTitle);
+        switchCenterView('jianpu');
+        showToast('AI 视觉深度识谱完成！已按 MusicXML 精度生成简谱', 'success');
+      } catch (err) {
+        console.error('Gemini Vision OMR failed:', err);
+        showToast(`AI 识谱失败: ${err.message || '请检查 API Key 或网络连接'}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-70', 'cursor-not-allowed');
+          btn.innerHTML = origHtml;
+        }
+      }
+    }
+
     // 播放单音试听反馈
     function playOmrPreviewTone(midi, dur = 0.22) {
       try {
@@ -2673,8 +2901,8 @@
 
       if (samplePoints.length > 200) {
         let maxProjVar = -1;
-        for (let candDeg = -5.0; candDeg <= 5.0; candDeg += 0.5) {
-          const tanT = Math.tan(candDeg * Math.PI / 180);
+        const evalTiltVar = (deg) => {
+          const tanT = Math.tan(deg * Math.PI / 180);
           const profile = new Int32Array(h);
           for (let p = 0; p < samplePoints.length; p += 2) {
             const px = samplePoints[p];
@@ -2682,22 +2910,34 @@
             const yp = Math.round(py - (px - cx) * tanT);
             if (yp >= 0 && yp < h) profile[yp]++;
           }
-
           let pSum = 0, pSumSq = 0;
           for (let y = 0; y < h; y++) {
             const v = profile[y];
             pSum += v;
             pSumSq += v * v;
           }
-          const pVar = pSumSq - (pSum * pSum) / h;
+          return pSumSq - (pSum * pSum) / h;
+        };
+
+        for (let candDeg = -5.0; candDeg <= 5.0; candDeg += 0.5) {
+          const pVar = evalTiltVar(candDeg);
           if (pVar > maxProjVar) {
             maxProjVar = pVar;
             detectedTiltAngle = candDeg;
           }
         }
+        // 二次精细搜索 (0.1° 步长)，消除长谱表两端累积纵坐标漂移
+        const coarseBest = detectedTiltAngle;
+        for (let candDeg = coarseBest - 0.4; candDeg <= coarseBest + 0.41; candDeg += 0.1) {
+          const pVar = evalTiltVar(candDeg);
+          if (pVar > maxProjVar) {
+            maxProjVar = pVar;
+            detectedTiltAngle = Math.round(candDeg * 10) / 10;
+          }
+        }
       }
 
-      if (Math.abs(detectedTiltAngle) >= 0.4) {
+      if (Math.abs(detectedTiltAngle) >= 0.2) {
         const rotCanvas = document.createElement('canvas');
         rotCanvas.width = w;
         rotCanvas.height = h;
@@ -3095,11 +3335,43 @@
         const geomArea = 1 - Math.min(1, Math.abs(area - 0.75 * d * d) / (0.75 * d * d));
         const geometryScore = Math.max(0, geomAspect * 0.55 + geomArea * 0.45);
 
-        // 谱表网格线/间吸附评分
-        const bottomLineY = sys.lines[4];
-        const step = Math.round((bottomLineY - comp.cy) / (d / 2));
+        // 局部谱线 Y 追踪 (抗微倾与纸张形变导致的整行音高偏移)
+        function estimateLocalBottomLineY(sysObj, cxPos) {
+          const r = Math.max(2, Math.round(sysObj.d * 0.28));
+          const x0 = Math.max(0, Math.round(cxPos - sysObj.d * 2.5));
+          const x1 = Math.min(w - 1, Math.round(cxPos + sysObj.d * 2.5));
+          const deltas = [];
+          for (const ly of sysObj.lines) {
+            let bestY = ly;
+            let bestCnt = -1;
+            for (let yy = Math.max(0, ly - r); yy <= Math.min(h - 1, ly + r); yy++) {
+              let cnt = 0;
+              const row = yy * w;
+              for (let xx = x0; xx <= x1; xx++) {
+                if (binary[row + xx] === 1) cnt++;
+              }
+              if (cnt > bestCnt || (cnt === bestCnt && Math.abs(yy - ly) < Math.abs(bestY - ly))) {
+                bestCnt = cnt;
+                bestY = yy;
+              }
+            }
+            if (bestCnt >= (x1 - x0 + 1) * 0.35) {
+              deltas.push(bestY - ly);
+            }
+          }
+          if (deltas.length < 3) return sysObj.lines[4];
+          deltas.sort((a, b) => a - b);
+          return sysObj.lines[4] + deltas[Math.floor(deltas.length / 2)];
+        }
+
+        // 谱表网格线/间吸附评分 (结合局部谱线追踪与抗符干拉偏中心)
+        const bottomLineY = estimateLocalBottomLineY(sys, comp.cx);
+        const effCy = (!comp.isHollowCandidate && comp.cMinY !== undefined && comp.cMaxY !== undefined)
+          ? (comp.cy * 0.65 + ((comp.cMinY + comp.cMaxY) * 0.5) * 0.35)
+          : comp.cy;
+        const step = Math.round((bottomLineY - effCy) / (d / 2));
         const targetY = bottomLineY - step * (d / 2);
-        const distY = Math.abs(comp.cy - targetY);
+        const distY = Math.abs(effCy - targetY);
         const staffPositionScore = Math.max(0, 1 - Math.min(1, distY / (d * 0.4)));
 
         const stemScore = stemSupport ? 1.0 : 0.45;
@@ -3259,6 +3531,30 @@
             }
             if (beamCount >= 2) duration = 0.25;
             else if (beamCount === 1) duration = 0.5;
+            else if (stemDir !== 0) {
+              // 检测独立八分音符符尾 (去谱线图 lineless 上符干末端右侧特征墨迹)
+              const stemX = comp.cx + (stemDir === 1 ? Math.round(d * 0.42) : -Math.round(d * 0.42));
+              const fx0 = Math.max(0, stemX + 2);
+              const fx1 = Math.min(w - 1, stemX + Math.round(d * 1.05));
+              const fyStart = stemDir === 1 ? Math.max(0, comp.cy - Math.round(d * 3.2)) : Math.min(h - 1, comp.cy + Math.round(d * 1.5));
+              const fyEnd = stemDir === 1 ? Math.max(0, comp.cy - Math.round(d * 1.5)) : Math.min(h - 1, comp.cy + Math.round(d * 3.2));
+              if (fx1 > fx0 && fyEnd > fyStart) {
+                let flagInk = 0;
+                let flagRowsWithInk = 0;
+                for (let fy = fyStart; fy <= fyEnd; fy++) {
+                  let rowInk = 0;
+                  const row = fy * w;
+                  for (let fx = fx0; fx <= fx1; fx++) {
+                    if (lineless[row + fx] === 1) rowInk++;
+                  }
+                  if (rowInk >= 2) flagRowsWithInk++;
+                  flagInk += rowInk;
+                }
+                if (flagRowsWithInk >= Math.max(2, Math.round(d * 0.35)) && flagInk >= d * d * 0.28) {
+                  duration = 0.5;
+                }
+              }
+            }
           }
 
           // 第三层：孤立附点检测 (避开谱线干扰，且验证附点上下左右留白，防止把相邻符干/谱线误判为附点)
@@ -4651,7 +4947,24 @@
       const tokens = buildRenderTokens();
 
       if (tokens.length === 0) {
-        container.innerHTML = `<div class="text-slate-400 text-xs sm:text-sm py-16 text-center">暂无乐谱音符数据，请在左侧上传音频/图片或选择演示示例</div>`;
+        if (STATE.currentInputTab === 'aiCreate') {
+          container.innerHTML = `
+            <div class="w-full max-w-xl mx-auto my-6 p-6 rounded-2xl bg-gradient-to-br from-amber-50/90 via-white to-orange-50/60 border border-amber-200/80 text-left space-y-3 shadow-xs">
+              <div class="flex items-center space-x-2 text-amber-900 font-bold text-sm">
+                <span>✨ AI 辅助新建简谱 · 使用说明</span>
+              </div>
+              <ol class="text-xs text-slate-600 space-y-2 list-decimal list-inside leading-relaxed">
+                <li><strong>输入或粘贴简谱文本</strong>：在左侧「简谱文本输入框」中输入或粘贴 AI 生成的简谱代码（空格分隔音符，<code>|</code> 分隔小节）。</li>
+                <li><strong>设置调号与拍号</strong>：在右侧「乐理参数」中选择目标调号（如 <code>1=A</code>）与拍号（如 <code>3/4</code>）。</li>
+                <li><strong>生成或实时同步</strong>：点击左侧「<strong>✨ 确认生成简谱</strong>」即可在此处排版；若开启「<strong>⚡ 实时同步模式</strong>」，左侧修改将即时渲染，且<strong>播放时两侧会同步高亮当前音符</strong>。</li>
+              </ol>
+              <div class="pt-2 border-t border-amber-200/60 text-[11px] text-slate-500 font-mono leading-relaxed">
+                语法速查：<code>1 2 3</code> 四分音符 · <code>1'</code> 高音 · <code>5,</code> 低音 · <code>5-</code> 二分 · <code>5--</code> 附点二分 · <code>5_</code> 八分 · <code>5=</code> 十六分 · <code>5.</code> 附点 · <code>#4</code>/<code>b3</code> 升降 · <code>0</code> 休止
+              </div>
+            </div>`;
+        } else {
+          container.innerHTML = `<div class="text-slate-400 text-xs sm:text-sm py-16 text-center">暂无乐谱音符数据，请在左侧上传音频/图片或选择演示示例</div>`;
+        }
         return;
       }
 
@@ -4861,16 +5174,30 @@
     }
 
     function syncRawTextFromNotes() {
-      document.getElementById('rawJianpuInput').value = generateJianpuTextString();
+      const text = generateJianpuTextString();
+      document.getElementById('rawJianpuInput').value = text;
+      if (STATE.currentInputTab === 'aiCreate' && !STATE.isSyncingFromAiCreate) {
+        const aiSync = document.getElementById('aiSyncModeToggle')?.checked;
+        const aiInput = document.getElementById('aiCreateInput');
+        if (aiSync && aiInput) {
+          aiInput.value = text;
+          renderAiSyncTokens(text);
+        }
+      }
     }
 
-    function parseRawJianpuText(raw) {
-      const tokens = raw.replace(/\|/g, ' ').trim().split(/\s+/).filter(Boolean);
+    function parseJianpuTokensFromText(raw) {
+      const rawTokens = (raw || '').replace(/\|/g, ' | ').trim().split(/\s+/).filter(Boolean);
       const baseMidi = KEY_BASE_MIDI[STATE.key] || 60;
       const degreeToSemitone = { '1': 0, '2': 2, '3': 4, '4': 5, '5': 7, '6': 9, '7': 11 };
       const parsed = [];
+      const displayTokens = [];
 
-      for (const tok of tokens) {
+      for (const tok of rawTokens) {
+        if (tok === '|') {
+          displayTokens.push({ text: '|', isBar: true, noteIdx: -1 });
+          continue;
+        }
         const m = tok.match(/^([#b]?)([0-7])(['*,]*)(-*)(=|_|\.?)$/);
         if (!m) continue;
         const [, acc, deg, octStr, dashes, suffix] = m;
@@ -4881,6 +5208,7 @@
         else if (suffix === '_') dur = 0.5;
         else if (suffix === '.') dur = 1.5;
 
+        const noteIdx = parsed.length;
         if (deg === '0') {
           parsed.push({ midi: 0, duration: dur, isRest: true });
         } else {
@@ -4892,11 +5220,106 @@
           const midi = baseMidi + semi + (upOct - downOct) * 12;
           parsed.push({ midi, duration: dur, isRest: false });
         }
+        displayTokens.push({ text: tok, isBar: false, noteIdx });
+      }
+      return { parsed, displayTokens };
+    }
+
+    function renderAiSyncTokens(raw) {
+      const wrapper = document.getElementById('aiSyncTokensWrapper');
+      const container = document.getElementById('aiSyncPreviewTokens');
+      const countEl = document.getElementById('aiSyncTokenCount');
+      if (!wrapper || !container) return;
+
+      const { parsed, displayTokens } = parseJianpuTokensFromText(raw);
+      if (parsed.length === 0) {
+        wrapper.classList.add('hidden');
+        container.innerHTML = '';
+        if (countEl) countEl.textContent = '0 音';
+        return;
       }
 
+      wrapper.classList.remove('hidden');
+      if (countEl) countEl.textContent = `${parsed.length} 音`;
+      container.innerHTML = displayTokens.map(dt => {
+        if (dt.isBar) {
+          return `<span class="text-slate-300 px-0.5 select-none">|</span>`;
+        }
+        return `<button type="button" id="ai-note-tok-${dt.noteIdx}" onclick="selectNoteForEdit(${dt.noteIdx})" class="ai-sync-tok px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-slate-700 transition cursor-pointer">${dt.text}</button>`;
+      }).join('');
+    }
+
+    function applyAiCreateText(showToastMsg = false) {
+      const aiInput = document.getElementById('aiCreateInput');
+      if (!aiInput) return;
+      const raw = aiInput.value;
+      const { parsed } = parseJianpuTokensFromText(raw);
+      if (parsed.length === 0) {
+        STATE.notes = [];
+        STATE.selectedNoteIdx = -1;
+        const rawInput = document.getElementById('rawJianpuInput');
+        if (rawInput) rawInput.value = '';
+        renderAiSyncTokens('');
+        renderJianpuScore();
+        if (showToastMsg) showToast('请输入有效的简谱文本代码后再确认', 'warning');
+        return;
+      }
+
+      STATE.isSyncingFromAiCreate = true;
+      STATE.notes = parsed;
+      STATE.selectedNoteIdx = -1;
+      renderAiSyncTokens(raw);
+      renderJianpuScore();
+      const rawInput = document.getElementById('rawJianpuInput');
+      if (rawInput) rawInput.value = raw.trim();
+      STATE.isSyncingFromAiCreate = false;
+      if (showToastMsg) showToast(`已生成 ${parsed.length} 个音符的简谱！`, 'success');
+    }
+
+    let aiCreateDebounceTimer = null;
+    function onAiCreateTextInput() {
+      const isSync = document.getElementById('aiSyncModeToggle')?.checked;
+      if (!isSync) return;
+      clearTimeout(aiCreateDebounceTimer);
+      aiCreateDebounceTimer = setTimeout(() => applyAiCreateText(false), 120);
+    }
+
+    function onAiSyncModeToggle() {
+      const isSync = document.getElementById('aiSyncModeToggle')?.checked;
+      const btn = document.getElementById('btnAiCreateConfirm');
+      if (btn) {
+        btn.classList.toggle('opacity-60', !!isSync);
+      }
+      if (isSync) {
+        applyAiCreateText(false);
+        showToast('已开启实时同步模式：左侧修改即刻渲染，播放双向高亮', 'success');
+      } else {
+        showToast('已关闭实时同步模式：修改后请点击确认生成', 'info');
+      }
+    }
+
+    function clearAiCreateInput() {
+      const aiInput = document.getElementById('aiCreateInput');
+      if (aiInput) aiInput.value = '';
+      if (STATE.isPlaying || STATE.playbackState !== 'stopped') stopPlayback();
+      STATE.notes = [];
+      STATE.selectedNoteIdx = -1;
+      const rawInput = document.getElementById('rawJianpuInput');
+      if (rawInput) rawInput.value = '';
+      renderAiSyncTokens('');
+      renderJianpuScore();
+    }
+
+    function parseRawJianpuText(raw) {
+      const { parsed } = parseJianpuTokensFromText(raw);
       if (parsed.length > 0) {
         STATE.notes = parsed;
         renderJianpuScore();
+        if (STATE.currentInputTab === 'aiCreate' && document.getElementById('aiSyncModeToggle')?.checked) {
+          const aiInput = document.getElementById('aiCreateInput');
+          if (aiInput) aiInput.value = raw;
+          renderAiSyncTokens(raw);
+        }
         showToast('已根据文本代码更新简谱', 'success');
       }
     }
@@ -4961,6 +5384,18 @@
           document.querySelectorAll(`[class*="note-bg-"]`).forEach(el => el.setAttribute('fill', 'transparent'));
           const activeBg = document.querySelectorAll(`.note-bg-${currentIdx}`);
           activeBg.forEach(el => el.setAttribute('fill', '#fde68a'));
+
+          // 1.5 Ai辅助新建左侧同步序列高亮跟随
+          document.querySelectorAll('.ai-sync-tok-active').forEach(el => {
+            el.classList.remove('ai-sync-tok-active', 'bg-amber-300', 'text-amber-950', 'font-bold', 'ring-2', 'ring-amber-500');
+            el.classList.add('bg-slate-100', 'text-slate-700');
+          });
+          const activeAiTok = document.getElementById(`ai-note-tok-${currentIdx}`);
+          if (activeAiTok) {
+            activeAiTok.classList.remove('bg-slate-100', 'text-slate-700');
+            activeAiTok.classList.add('ai-sync-tok-active', 'bg-amber-300', 'text-amber-950', 'font-bold', 'ring-2', 'ring-amber-500');
+            activeAiTok.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
 
           // 2. 双屏对照二级页面：左边识别界面 ↔ 右边简谱界面 高亮同一个音！
           renderDualOmrCanvas(currentIdx);
@@ -5210,6 +5645,10 @@
 
       document.querySelectorAll(`[class*="note-bg-"]`).forEach(el => el.setAttribute('fill', 'transparent'));
       document.querySelectorAll('.dual-note').forEach(el => el.classList.remove('dual-active'));
+      document.querySelectorAll('.ai-sync-tok-active').forEach(el => {
+        el.classList.remove('ai-sync-tok-active', 'bg-amber-300', 'text-amber-950', 'font-bold', 'ring-2', 'ring-amber-500');
+        el.classList.add('bg-slate-100', 'text-slate-700');
+      });
     }
 
     // ============================================================================
@@ -5244,7 +5683,10 @@
 
     function closeDualScoreModal() {
       const modal = document.getElementById('dualScoreModal');
-      if (!modal) return;
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (STATE.isPlaying || STATE.playbackState !== 'stopped') {
+        stopPlayback();
+      }
       modal.classList.add('hidden');
       modal.classList.remove('flex');
     }
@@ -5918,6 +6360,7 @@
     // 页面初始化完成加载
     window.onload = function () {
       setupFileListeners();
+      initGeminiKeyInput();
       loadDemoAudio('twinkle');
     };
   </script>
