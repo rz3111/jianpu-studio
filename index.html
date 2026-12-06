@@ -5350,18 +5350,46 @@
     }
 
     function parseJianpuTokensFromText(raw) {
-      const rawTokens = (raw || '').replace(/\|/g, ' | ').trim().split(/\s+/).filter(Boolean);
+      const normalized = (raw || '')
+        .replace(/｜/g, '|')
+        .replace(/♯/g, '#')
+        .replace(/♭/g, 'b')
+        .replace(/[–—]/g, '-');
+
+      const lines = normalized.split(/\r?\n/);
+      const numberedLineCount = lines.filter(l => /^\s*\d+\s*\|\s*\S/.test(l)).length;
+      const cleanedLines = lines.map(line => {
+        if (
+          /^\s*\d+\|(?!\|)\s*\S/.test(line) ||
+          /^\s*(?:[89]|\d{2,})\s*\|\s*\S/.test(line) ||
+          (numberedLineCount >= 2 && /^\s*\d+\s*\|\s*\S/.test(line))
+        ) {
+          return line.replace(/^\s*\d+\s*\|\s*/, '');
+        }
+        return line;
+      });
+
+      const rawTokens = cleanedLines.join(' ').replace(/\|/g, ' | ').trim().split(/\s+/).filter(Boolean);
       const baseMidi = KEY_BASE_MIDI[STATE.key] || 60;
       const degreeToSemitone = { '1': 0, '2': 2, '3': 4, '4': 5, '5': 7, '6': 9, '7': 11 };
       const parsed = [];
       const displayTokens = [];
+      let hasNoteInMeasure = false;
 
       for (const tok of rawTokens) {
         if (tok === '|') {
           displayTokens.push({ text: '|', isBar: true, noteIdx: -1 });
+          hasNoteInMeasure = false;
           continue;
         }
-        const m = tok.match(/^([#b]?)([0-7])(['*,]*)(-*)(=|_|\.?)$/);
+        if (/^-+$/.test(tok)) {
+          if (hasNoteInMeasure && parsed.length > 0) {
+            parsed[parsed.length - 1].duration += tok.length;
+            displayTokens.push({ text: tok, isDash: true, noteIdx: -1 });
+          }
+          continue;
+        }
+        const m = tok.match(/^([#b]?)([0-7])(['*,\u0307\u0323\u02d9]*)(-*)(=|_|\.?)$/);
         if (!m) continue;
         const [, acc, deg, octStr, dashes, suffix] = m;
 
@@ -5378,12 +5406,13 @@
           let semi = degreeToSemitone[deg] || 0;
           if (acc === '#') semi += 1;
           if (acc === 'b') semi -= 1;
-          const upOct = (octStr.match(/'/g) || []).length;
-          const downOct = (octStr.match(/,/g) || []).length;
+          const upOct = (octStr.match(/['\u0307\u02d9]/g) || []).length;
+          const downOct = (octStr.match(/[,\u0323]/g) || []).length;
           const midi = baseMidi + semi + (upOct - downOct) * 12;
           parsed.push({ midi, duration: dur, isRest: false });
         }
         displayTokens.push({ text: tok, isBar: false, noteIdx });
+        hasNoteInMeasure = true;
       }
       return { parsed, displayTokens };
     }
@@ -5407,6 +5436,9 @@
       container.innerHTML = displayTokens.map(dt => {
         if (dt.isBar) {
           return `<span class="text-slate-300 px-0.5 select-none">|</span>`;
+        }
+        if (dt.isDash) {
+          return `<span class="text-slate-400 px-0.5 select-none">${dt.text}</span>`;
         }
         return `<button type="button" id="ai-note-tok-${dt.noteIdx}" onclick="selectNoteForEdit(${dt.noteIdx})" class="ai-sync-tok px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-slate-700 transition cursor-pointer">${dt.text}</button>`;
       }).join('');
