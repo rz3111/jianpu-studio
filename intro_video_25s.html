@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>简谱工坊 · 25秒高燃介绍（La La Land 高潮配乐版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #040615;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+    .aurora-bg {
+      position: absolute;
+      inset: -25%;
+      background:
+        radial-gradient(circle at 20% 25%, rgba(99, 102, 241, 0.42), transparent 42%),
+        radial-gradient(circle at 82% 20%, rgba(236, 72, 153, 0.34), transparent 42%),
+        radial-gradient(circle at 50% 85%, rgba(245, 158, 11, 0.28), transparent 48%);
+      filter: blur(54px);
+      animation: auroraSpin 9s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    @keyframes auroraSpin {
+      0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+      100% { transform: translate(-4%, 4%) scale(1.12) rotate(6deg); }
+    }
+
+    .stage-container {
+      width: min(1200px, 95vw);
+      aspect-ratio: 16 / 9;
+      position: relative;
+      border-radius: 26px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #161b40 0%, #0a0e24 65%, #050714 100%);
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
+    .tech-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 42px 42px;
+      pointer-events: none;
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      padding: 40px 54px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform: scale(0.92) translateY(16px);
+    }
+    .scene.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1) translateY(0);
+    }
+
+    @keyframes vinylSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .spin-slow { animation: vinylSpin 4.5s linear infinite; }
+
+    @keyframes floatPop {
+      0%, 100% { transform: translateY(0px) rotate(-1deg); }
+      50% { transform: translateY(-7px) rotate(1deg); }
+    }
+    .float-pop { animation: floatPop 2.2s ease-in-out infinite; }
+
+    .scan-beam {
+      position: absolute;
+      left: 0; right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, transparent, #22d3ee, #f472b6, #fbbf24, transparent);
+      box-shadow: 0 0 22px 5px rgba(34, 211, 238, 0.7);
+    }
+
+    .vis-bar {
+      width: 7px;
+      border-radius: 999px;
+      background: linear-gradient(to top, #6366f1, #ec4899, #fbbf24);
+      transition: height 0.06s ease-out;
+    }
+
+    .subtitle-pill {
+      background: rgba(10, 14, 34, 0.86);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 35px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-screen flex flex-col items-center justify-center p-3 sm:p-5 relative">
+
+  <div class="aurora-bg"></div>
+
+  <!-- 顶部导航条 -->
+  <div class="w-full max-w-[1200px] flex items-center justify-between mb-2.5 z-20 px-1">
+    <div class="flex items-center space-x-2.5">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 via-pink-500 to-amber-400 flex items-center justify-center font-mono-code font-black text-xs shadow-lg">1=A</div>
+      <span class="font-extrabold text-sm sm:text-base tracking-tight text-white">简谱工坊 · 25秒高燃快剪</span>
+      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gradient-to-r from-pink-500/25 to-amber-500/25 text-amber-200 border border-amber-400/35">La La Land 高潮版 · 144 BPM</span>
+    </div>
+    <div class="flex items-center space-x-2">
+      <a href="intro_video.html" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 transition">45s 舒缓版</a>
+      <a href="index.html" class="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-pink-600 hover:brightness-110 text-white shadow-md transition">
+        <span>进入简谱工坊</span><span>→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 16:9 舞台 -->
+  <div id="videoStage" class="stage-container z-10 cursor-pointer" onclick="unlockAndEnableBgm()">
+    <div class="tech-grid"></div>
+    <!-- 动态粒子画布 -->
+    <canvas id="particleCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-0"></canvas>
+
+    <!-- 右上角章节角标 -->
+    <div class="absolute top-4 right-5 z-30 flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow-lg">
+      <span id="beatDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 transition-transform duration-75"></span>
+      <span id="chapterBadge">01 · 3秒起飞</span>
+    </div>
+
+    <!-- 左上角音乐胶囊 -->
+    <div id="bgmFloatingHint" class="absolute top-4 left-5 z-30 flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 to-pink-500/25 backdrop-blur-md border border-amber-400/40 text-xs font-bold text-amber-200 hover:brightness-110 transition shadow-lg">
+      <span class="animate-bounce">🎹</span>
+      <span id="bgmFloatingText">点一下画面！解锁《爱乐之城》高潮钢琴配乐</span>
+    </div>
+
+    <!-- ==================== SCENE 0: 0s - 3.5s 开场暴击 ==================== -->
+    <div id="scene-0" class="scene active items-center text-center z-10">
+      <div id="vinylDisc" class="w-24 h-24 rounded-full bg-gradient-to-tr from-indigo-600 via-pink-500 to-amber-400 p-1 shadow-2xl shadow-pink-500/40 mb-5 spin-slow">
+        <div class="w-full h-full rounded-full bg-slate-950 flex items-center justify-center border-4 border-white/20">
+          <span class="font-mono-code text-2xl font-black bg-gradient-to-r from-amber-300 to-pink-300 bg-clip-text text-transparent">1=A</span>
+        </div>
+      </div>
+      <div class="inline-flex items-center space-x-2 px-4 py-1 rounded-full bg-pink-500/20 border border-pink-400/40 text-pink-200 text-xs font-extrabold tracking-widest uppercase mb-3">
+        <span>⚡ 零安装 · 浏览器直接开玩</span>
+      </div>
+      <h1 class="text-5xl sm:text-6xl font-black tracking-tight bg-gradient-to-r from-white via-amber-200 to-pink-300 bg-clip-text text-transparent mb-3 drop-shadow-lg">
+        别再手抄简谱了！
+      </h1>
+      <p class="text-lg sm:text-xl text-slate-200 max-w-2xl font-medium">
+        <span class="text-amber-300 font-extrabold">简谱工坊 Jianpu Studio</span> —— 哼唱、识图、AI 新建，25 秒带你起飞
+      </p>
+    </div>
+
+    <!-- ==================== SCENE 1: 3.5s - 8.5s 哼唱秒变谱 ==================== -->
+    <div id="scene-1" class="scene z-10">
+      <div class="grid grid-cols-12 gap-7 items-center">
+        <div class="col-span-5 space-y-3.5">
+          <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold">
+            <span>🎙️ 绝活 01 · 哼两句就出谱</span>
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-black text-white leading-tight">
+            跑调？<br/><span class="bg-gradient-to-r from-cyan-300 to-indigo-400 bg-clip-text text-transparent">照样给你拉回正音！</span>
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <span class="text-cyan-300 font-bold">pYIN + Viterbi</span> 锁死主旋律，段内中位数去滑音，再开<span class="text-amber-300 font-bold">大调/五声音阶吸附</span>，连唱半音级进也稳得一批。
+          </p>
+        </div>
+        <div class="col-span-7 bg-slate-900/90 border border-cyan-400/30 rounded-3xl p-5 shadow-2xl space-y-4 float-pop">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-mono-code font-bold text-cyan-300 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>LIVE PITCH TRACKER</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">1=A · 3/4 · 144 BPM</span>
+          </div>
+          <div id="scene1Bars" class="h-24 flex items-end justify-between gap-1.5 px-3 bg-black/40 rounded-2xl p-3 border border-white/10"></div>
+          <div class="bg-white rounded-2xl p-4 text-slate-900 shadow-inner">
+            <div class="text-[11px] font-extrabold text-indigo-600 mb-1">✨ 实时量化简谱输出：</div>
+            <div id="scene1Notes" class="font-mono-code text-2xl font-black tracking-wide flex items-center flex-wrap gap-2">
+              <span class="s1-note px-2 py-0.5 rounded-lg bg-amber-300 text-amber-950">6_</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg">5_</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg">5_</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg">4_</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg">4_</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg">3_</span>
+              <span class="text-slate-300">|</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg text-indigo-700">2 -</span>
+              <span class="s1-note px-2 py-0.5 rounded-lg text-indigo-700">3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 2: 8.5s - 13.5s 五线谱双引擎 ==================== -->
+    <div id="scene-2" class="scene z-10">
+      <div class="grid grid-cols-12 gap-7 items-center">
+        <div class="col-span-7 bg-white rounded-3xl p-5 shadow-2xl relative overflow-hidden text-slate-900">
+          <div id="omrScanBeam" class="scan-beam" style="top: 20%;"></div>
+          <div class="text-xs font-extrabold text-slate-500 mb-3 flex items-center justify-between">
+            <span>五线谱透视眼 · 自动扶正 + 局部追踪</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-pink-600 text-white text-[10px]">🤖 内置 Gemini Vision</span>
+          </div>
+          <div id="omrTiltStaff" class="relative py-8 px-4 bg-slate-50 rounded-2xl border border-slate-200 transition-transform duration-300">
+            <div class="space-y-3">
+              <div class="h-[2px] bg-slate-800 w-full"></div>
+              <div class="h-[2px] bg-slate-800 w-full"></div>
+              <div class="h-[2px] bg-slate-800 w-full"></div>
+              <div class="h-[2px] bg-slate-800 w-full"></div>
+              <div class="h-[2px] bg-slate-800 w-full"></div>
+            </div>
+            <div class="absolute inset-0 flex items-center justify-around px-10">
+              <div class="w-9 h-8 border-2 border-emerald-500 bg-emerald-500/20 rounded-lg flex items-center justify-center relative -translate-y-4">
+                <span class="absolute -top-5 px-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded">6</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+              <div class="w-9 h-8 border-2 border-emerald-500 bg-emerald-500/20 rounded-lg flex items-center justify-center relative -translate-y-2.5">
+                <span class="absolute -top-5 px-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded">5</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+              <div class="w-9 h-8 border-2 border-amber-500 bg-amber-500/20 rounded-lg flex items-center justify-center relative -translate-y-1">
+                <span class="absolute -top-5 px-1.5 bg-amber-600 text-white text-[10px] font-bold rounded">4</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+              <div class="w-9 h-8 border-2 border-pink-600 bg-pink-600/20 rounded-lg flex items-center justify-center relative translate-y-0.5 shadow-md">
+                <span class="absolute -top-5 px-1.5 bg-pink-600 text-white text-[10px] font-bold rounded">3</span>
+                <div class="w-3.5 h-2.5 bg-slate-900 rounded-full -rotate-12"></div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-3 flex items-center justify-between text-[11px] font-bold text-slate-600">
+            <span class="text-emerald-600">✓ 0.1° 倾斜秒扶正</span>
+            <span class="text-violet-600">✓ 复杂钢琴谱一键转 MusicXML</span>
+          </div>
+        </div>
+        <div class="col-span-5 space-y-3.5">
+          <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-violet-500/25 border border-violet-400/40 text-violet-200 text-xs font-extrabold">
+            <span>🎼 绝活 02 · 拍照也能识</span>
+          </div>
+          <h2 class="text-3xl sm:text-4xl font-black text-white leading-tight">
+            五线谱识图<br/><span class="bg-gradient-to-r from-violet-300 to-pink-400 bg-clip-text text-transparent">本地 + AI 双外挂</span>
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            简单旋律本地秒出、还能<span class="text-white font-bold">拖拽/拉框修谱</span>；遇到复杂多声部大谱表，直接召唤 <span class="text-amber-300 font-bold">Gemini 视觉识谱</span> 降维打击！
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 3: 13.5s - 18.5s Ai辅助新建 双向蹦迪 ==================== -->
+    <div id="scene-3" class="scene z-10">
+      <div class="text-center mb-4">
+        <div class="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-extrabold mb-2">
+          <span>✨ 绝活 03 · Ai 辅助新建</span>
+        </div>
+        <h2 class="text-3xl sm:text-4xl font-black text-white">粘贴即排版 · 播放时两边一起<span class="text-amber-300">同步高亮蹦迪</span>！</h2>
+      </div>
+      <div class="grid grid-cols-2 gap-6 items-stretch">
+        <div class="bg-slate-900/90 border border-amber-400/40 rounded-3xl p-5 flex flex-col justify-between shadow-2xl">
+          <div class="flex items-center justify-between text-xs mb-3">
+            <span class="font-extrabold text-amber-300">左侧输入框 · ⚡ 实时同步 ON</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">免点确认</span>
+          </div>
+          <div id="aiSyncLeftDemo" class="flex flex-wrap gap-2 font-mono-code text-base bg-black/45 p-4 rounded-2xl border border-white/10">
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-amber-300 text-amber-950 font-black">6_</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">5_</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">5_</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">4_</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">4_</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">3_</span>
+            <span class="text-slate-500 py-1">|</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">2-</span>
+            <span class="sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200">3</span>
+          </div>
+          <div class="text-xs text-slate-400 mt-3">改一个字符，右边乐谱立刻跟着变</div>
+        </div>
+        <div class="bg-white rounded-3xl p-5 text-slate-900 flex flex-col justify-between shadow-2xl">
+          <div class="flex items-center justify-between text-xs mb-3">
+            <span class="font-extrabold text-indigo-700">中间出版级简谱 · 同步跟随</span>
+            <span class="font-mono-code text-[11px] font-bold text-pink-600">♪ 1=A · 3/4</span>
+          </div>
+          <div id="aiSyncRightDemo" class="font-mono-code text-2xl font-black flex items-center flex-wrap gap-2.5 py-3.5 px-3 bg-amber-50/70 rounded-2xl border border-amber-200">
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl bg-amber-300 text-amber-950 scale-110">6</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">5</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">5</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">4</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">4</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">3</span>
+            <span class="text-slate-300">|</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">2 -</span>
+            <span class="sync-demo-svg px-2.5 py-1 rounded-xl">3</span>
+          </div>
+          <div class="text-xs text-slate-500 mt-3">还支持五线谱 ↔ 简谱双屏对照弹奏</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 4: 18.5s - 22.0s 全家桶导出 ==================== -->
+    <div id="scene-4" class="scene items-center text-center z-10">
+      <div class="inline-flex items-center space-x-2 px-4 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-extrabold mb-4">
+        <span>🚀 绝活 04 · 专业格式全家桶</span>
+      </div>
+      <h2 class="text-4xl sm:text-5xl font-black text-white mb-6">做完直接打包带走，无缝对接编曲软件</h2>
+      <div class="grid grid-cols-4 gap-4 w-full max-w-3xl">
+        <div class="bg-white/10 backdrop-blur-md border border-indigo-400/35 rounded-2xl p-4 float-pop">
+          <div class="text-2xl mb-1.5">🖼️</div>
+          <div class="font-extrabold text-sm text-indigo-200">高清 PNG</div>
+          <div class="text-[11px] text-slate-400 mt-1">打印发朋友圈</div>
+        </div>
+        <div class="bg-white/10 backdrop-blur-md border border-cyan-400/35 rounded-2xl p-4 float-pop" style="animation-delay: 0.2s;">
+          <div class="text-2xl mb-1.5">📐</div>
+          <div class="font-extrabold text-sm text-cyan-200">矢量 SVG</div>
+          <div class="text-[11px] text-slate-400 mt-1">无限放大不糊</div>
+        </div>
+        <div class="bg-white/10 backdrop-blur-md border border-pink-400/35 rounded-2xl p-4 float-pop" style="animation-delay: 0.4s;">
+          <div class="text-2xl mb-1.5">🎹</div>
+          <div class="font-extrabold text-sm text-pink-200">标准 MIDI</div>
+          <div class="text-[11px] text-slate-400 mt-1">直通 DAW 宿主</div>
+        </div>
+        <div class="bg-white/10 backdrop-blur-md border border-amber-400/35 rounded-2xl p-4 float-pop" style="animation-delay: 0.6s;">
+          <div class="text-2xl mb-1.5">🎼</div>
+          <div class="font-extrabold text-sm text-amber-200">MusicXML</div>
+          <div class="text-[11px] text-slate-400 mt-1">MuseScore 互通</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCENE 5: 22.0s - 25.0s 终极高潮收尾 ==================== -->
+    <div id="scene-5" class="scene items-center text-center z-10">
+      <div class="text-5xl mb-3 animate-bounce">🎶</div>
+      <h2 class="text-5xl sm:text-6xl font-black bg-gradient-to-r from-amber-200 via-white to-pink-300 bg-clip-text text-transparent mb-3">
+        简谱工坊 · 即刻开玩！
+      </h2>
+      <p class="text-base sm:text-lg text-slate-200 mb-7 font-medium">
+        纯前端 · 开源免费 · 让每一段旋律都有属于它的简谱
+      </p>
+      <div class="flex items-center space-x-4">
+        <a href="index.html" onclick="event.stopPropagation()" class="px-8 py-3.5 rounded-full bg-gradient-to-r from-indigo-600 via-pink-600 to-amber-500 hover:brightness-110 text-white font-black text-base shadow-2xl shadow-pink-500/40 transition transform hover:scale-105">
+          立即打开简谱工坊 →
+        </a>
+        <button onclick="event.stopPropagation(); restartVideo();" class="px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm transition cursor-pointer">
+          ↻ 再嗨一遍
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部字幕 -->
+    <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 w-[90%] max-w-3xl flex justify-center pointer-events-none">
+      <div class="subtitle-pill px-5 py-2 rounded-full text-center">
+        <p id="subtitleText" class="text-xs sm:text-sm font-semibold text-slate-100 tracking-wide">
+          🎵 别再手抄简谱了！伴随《爱乐之城》高潮旋律，25 秒解锁「简谱工坊」全能玩法
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部进度条与控制栏 -->
+  <div class="w-full max-w-[1200px] mt-3.5 z-20 px-1 flex flex-col space-y-2">
+    <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden cursor-pointer relative group" onclick="seekFromClick(event)">
+      <div id="progressFill" class="h-full bg-gradient-to-r from-indigo-500 via-pink-500 to-amber-400 rounded-full transition-all duration-75" style="width: 0%;"></div>
+      <div id="progressThumb" class="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition" style="left: 0%;"></div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center space-x-2.5">
+        <button id="btnPlayPause" onclick="toggleVideoPlay()" class="px-4 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-pink-600 hover:brightness-110 text-white text-xs font-bold flex items-center space-x-1.5 shadow-md cursor-pointer transition">
+          <span id="playPauseIcon">⏸</span>
+          <span id="playPauseLabel">暂停</span>
+        </button>
+        <button onclick="restartVideo()" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold cursor-pointer transition">↻ 重播</button>
+        <button id="btnAudioMute" onclick="toggleBgm()" class="px-3.5 py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold cursor-pointer transition">
+          🔇 开启《爱乐之城》高潮配乐
+        </button>
+      </div>
+
+      <div class="hidden md:flex items-center space-x-1 text-[11px] font-semibold">
+        <button onclick="jumpToTime(0)" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">01 起飞</button>
+        <button onclick="jumpToTime(3.5)" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">02 哼唱</button>
+        <button onclick="jumpToTime(8.5)" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">03 识图</button>
+        <button onclick="jumpToTime(13.5)" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">04 蹦迪</button>
+        <button onclick="jumpToTime(18.5)" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">05 导出</button>
+        <button onclick="jumpToTime(22)" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer transition">06 高潮</button>
+      </div>
+
+      <div class="flex items-center space-x-2">
+        <span id="timeCurrent" class="font-mono-code text-xs text-amber-300 font-bold w-11">00:00</span>
+        <span class="text-slate-600 text-xs">/</span>
+        <span class="font-mono-code text-xs text-slate-400 w-11 text-right">00:25</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_DURATION = 25.0;
+    const SCENES = [
+      { id: 'scene-0', start: 0,    end: 3.5,  title: '01 · 3秒起飞', sub: '🎵 别再手抄简谱了！伴随《爱乐之城》高潮旋律，25 秒解锁「简谱工坊」' },
+      { id: 'scene-1', start: 3.5,  end: 8.5,  title: '02 · 哼唱秒变谱', sub: '🎙️ pYIN + Viterbi 死锁主旋律，跑调也能帮你拉回大调/五声音阶！' },
+      { id: 'scene-2', start: 8.5,  end: 13.5, title: '03 · AI 透视识图', sub: '🎼 本地 OMR 0.1° 自动扶正，复杂钢琴大谱表直连 Gemini 一键转简谱！' },
+      { id: 'scene-3', start: 13.5, end: 18.5, title: '04 · 双向同步蹦迪', sub: '✨ Ai 辅助新建：粘贴简谱即刻渲染，播放时左右两侧音符同步高亮！' },
+      { id: 'scene-4', start: 18.5, end: 22.0, title: '05 · 全家桶导出', sub: '🚀 高清 PNG、矢量 SVG、标准 MIDI、MusicXML，做完一键带走！' },
+      { id: 'scene-5', start: 22.0, end: 25.0, title: '06 · 即刻开玩', sub: '🎶 纯前端零安装、开源免费 —— 简谱工坊 Jianpu Studio，等你来玩！' }
+    ];
+
+    let currentTime = 0;
+    let isPlaying = true;
+    let lastTimestamp = null;
+    let bgmEnabled = false;
+    let userExplicitlyMuted = false;
+    let audioCtx = null;
+    let lastScheduledEventIdx = -1;
+
+    // 频谱柱
+    const barsWrap = document.getElementById('scene1Bars');
+    for (let i = 0; i < 24; i++) {
+      const b = document.createElement('div');
+      b.className = 'vis-bar';
+      b.style.height = '25%';
+      barsWrap.appendChild(b);
+    }
+
+    // 粒子星空 & 漂浮音符画布
+    const pCanvas = document.getElementById('particleCanvas');
+    const pCtx = pCanvas.getContext('2d');
+    const glyphs = ['♪', '♫', '♩', '1', '3', '5', '6', '♯'];
+    const particles = Array.from({ length: 34 }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.06,
+      vy: -0.04 - Math.random() * 0.08,
+      size: 12 + Math.random() * 14,
+      alpha: 0.14 + Math.random() * 0.28,
+      glyph: glyphs[i % glyphs.length],
+      color: ['#a5b4fc', '#f9a8d4', '#fcd34d', '#67e8f9'][i % 4]
+    }));
+
+    function drawParticles(dt, beatPulse) {
+      const rect = pCanvas.getBoundingClientRect();
+      if (pCanvas.width !== Math.round(rect.width) || pCanvas.height !== Math.round(rect.height)) {
+        pCanvas.width = Math.max(1, Math.round(rect.width));
+        pCanvas.height = Math.max(1, Math.round(rect.height));
+      }
+      const w = pCanvas.width, h = pCanvas.height;
+      pCtx.clearRect(0, 0, w, h);
+
+      for (const p of particles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt * (1 + beatPulse * 0.6);
+        if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+        if (p.x < -0.05) p.x = 1.05;
+        if (p.x > 1.05) p.x = -0.05;
+
+        pCtx.save();
+        pCtx.globalAlpha = p.alpha * (0.85 + beatPulse * 0.35);
+        pCtx.fillStyle = p.color;
+        pCtx.font = `700 ${Math.round(p.size * (1 + beatPulse * 0.12))}px "JetBrains Mono", sans-serif`;
+        pCtx.fillText(p.glyph, p.x * w, p.y * h);
+        pCtx.restore();
+      }
+    }
+
+    // 《爱乐之城 (La La Land) - Mia & Sebastian's Theme》 轻快高潮段 (1=A, 3/4, 144 BPM, 20小节 = 60拍 = 25.00秒)
+    const BPM = 144;
+    const SEC_PER_BEAT = 60 / BPM;
+    const LALA_EVENTS = [];
+    (function buildClimaxScore() {
+      const bars = [
+        // 17-20: 经典高潮起势
+        [[0,78,0.5],[0.5,76,0.5],[1,76,0.5],[1.5,74,0.5],[2,74,0.5],[2.5,73,0.5]],
+        [[0,71,2.0],[2,73,1.0]],
+        [[0,74,0.5],[0.5,73,0.5],[1,73,0.5],[1.5,71,0.5],[2,71,0.5],[2.5,69,0.5]],
+        [[0,68,2.8]],
+        // 21-24: 推进
+        [[0,74,0.5],[0.5,73,0.5],[1,73,0.5],[1.5,71,0.5],[2,71,0.5],[2.5,69,0.5]],
+        [[0,68,2.0],[2,69,1.0]],
+        [[0,71,2.8]],
+        [[0,69,1.0],[1,71,1.0],[2,73,1.0]],
+        // 25-28: 情绪扬起
+        [[0,78,0.5],[0.5,76,0.5],[1,76,0.5],[1.5,74,0.5],[2,74,0.5],[2.5,73,0.5]],
+        [[0,74,2.8]],
+        [[0,75,0.5],[0.5,73,0.5],[1,73,0.5],[1.5,72,0.5],[2,71,0.5],[2.5,69,0.5]],
+        [[0,68,2.8]],
+        // 29-32: 炫技高八度华尔兹高潮！
+        [[0,78,0.5],[0.5,80,0.5],[1,81,0.5],[1.5,83,0.5],[2,81,0.5],[2.5,80,0.5]],
+        [[0,85,2.8]],
+        [[0,86,0.5],[0.5,85,0.5],[1,83,0.5],[1.5,81,0.5],[2,80,0.5],[2.5,78,0.5]],
+        [[0,76,2.8]],
+        // 33-36: 欢快收尾大高潮
+        [[0,81,0.5],[0.5,80,0.5],[1,78,0.5],[1.5,76,0.5],[2,74,0.5],[2.5,73,0.5]],
+        [[0,71,1.0],[1,73,1.0],[2,74,1.0]],
+        [[0,76,0.5],[0.5,78,0.5],[1,80,0.5],[1.5,81,0.5],[2,83,0.5],[2.5,85,0.5]],
+        [[0,81,2.9]]
+      ];
+
+      // 轻快流动的 6 连八分音符左手分解和弦 [bass, 5th, oct, 3rd]
+      const arpRoots = [
+        [50,57,62,66], [52,59,64,68], [45,52,57,61], [49,56,61,64],
+        [47,54,59,62], [52,59,64,68], [40,47,52,56], [45,52,57,61],
+        [50,57,62,66], [47,54,59,62], [47,54,59,63], [52,59,64,68],
+        [42,49,54,57], [49,56,61,64], [50,57,62,66], [52,59,64,68],
+        [42,49,54,57], [47,54,59,62], [52,59,64,68], [45,52,57,61]
+      ];
+
+      for (let bar = 0; bar < 20; bar++) {
+        const b0 = bar * 3;
+        for (const [off, midi, dur] of bars[bar]) {
+          // 主旋律 + 高八度闪亮泛音叠奏 (bar >= 12)
+          const notes = bar >= 12 ? [midi, midi - 12] : [midi];
+          LALA_EVENTS.push({
+            time: (b0 + off) * SEC_PER_BEAT,
+            type: 'piano',
+            notes,
+            durSec: dur * SEC_PER_BEAT,
+            vel: bar >= 12 ? 0.14 : 0.12
+          });
+        }
+        const [r, f5, oct, t3] = arpRoots[bar];
+        const pattern = [r, f5, oct, t3, oct, f5];
+        for (let k = 0; k < 6; k++) {
+          LALA_EVENTS.push({
+            time: (b0 + k * 0.5) * SEC_PER_BEAT,
+            type: 'piano',
+            notes: [pattern[k]],
+            durSec: 0.65 * SEC_PER_BEAT,
+            vel: k === 0 ? 0.085 : 0.045
+          });
+        }
+        // 第2、3拍轻快华尔兹沙锤/踩镲点缀
+        LALA_EVENTS.push({ time: (b0 + 1) * SEC_PER_BEAT, type: 'hat', vel: 0.025 });
+        LALA_EVENTS.push({ time: (b0 + 2) * SEC_PER_BEAT, type: 'hat', vel: 0.02 });
+      }
+      LALA_EVENTS.sort((a, b) => a.time - b.time);
+    })();
+
+    function playHiHat(vel = 0.025) {
+      if (!bgmEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const bufSize = Math.floor(audioCtx.sampleRate * 0.035);
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.3));
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(6500, now);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(vel, now);
+      src.connect(hp); hp.connect(g); g.connect(audioCtx.destination);
+      src.start(now);
+    }
+
+    function playBrightPiano(midis, durSec, vel = 0.12) {
+      if (!bgmEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      for (const midi of midis) {
+        const freq = 440 * Math.pow(2, (midi - 69) / 12);
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+        const g2 = audioCtx.createGain();
+
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, now);
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, now);
+        g2.gain.setValueAtTime(0.24, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(Math.min(6000, freq * 6.5), now);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(500, freq * 2.2), now + Math.max(0.2, durSec));
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vel, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.28, durSec + 0.18));
+
+        osc1.connect(filter);
+        osc2.connect(g2); g2.connect(filter);
+        filter.connect(gain); gain.connect(audioCtx.destination);
+
+        osc1.start(now); osc2.start(now);
+        const stopAt = now + Math.max(0.32, durSec + 0.22);
+        osc1.stop(stopAt); osc2.stop(stopAt);
+      }
+    }
+
+    function updateBgmUi() {
+      const btn = document.getElementById('btnAudioMute');
+      const hint = document.getElementById('bgmFloatingText');
+      if (btn) btn.textContent = bgmEnabled ? '🔊 《爱乐之城》高潮配乐中' : '🔇 开启《爱乐之城》高潮配乐';
+      if (hint) hint.textContent = bgmEnabled ? '♪ 高潮演奏中：La La Land · 144 BPM 轻快华尔兹' : '点一下画面！解锁《爱乐之城》高潮钢琴配乐';
+    }
+
+    function unlockAndEnableBgm() {
+      if (!bgmEnabled && !userExplicitlyMuted) {
+        bgmEnabled = true;
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        syncEventCursorToTime(currentTime);
+        updateBgmUi();
+      }
+    }
+
+    function toggleBgm() {
+      bgmEnabled = !bgmEnabled;
+      userExplicitlyMuted = !bgmEnabled;
+      if (bgmEnabled) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        syncEventCursorToTime(currentTime);
+      }
+      updateBgmUi();
+    }
+
+    function syncEventCursorToTime(t) {
+      let idx = -1;
+      for (let i = 0; i < LALA_EVENTS.length; i++) {
+        if (LALA_EVENTS[i].time <= t) idx = i;
+        else break;
+      }
+      lastScheduledEventIdx = idx;
+    }
+
+    function formatTime(sec) {
+      const s = Math.floor(sec);
+      return `00:${s < 10 ? '0' + s : s}`;
+    }
+
+    function updateFrame(t, dt = 0.016) {
+      const pct = Math.min(100, (t / TOTAL_DURATION) * 100);
+      document.getElementById('progressFill').style.width = `${pct}%`;
+      document.getElementById('progressThumb').style.left = `${pct}%`;
+      document.getElementById('timeCurrent').textContent = formatTime(t);
+
+      // 节拍脉冲 (144 BPM)
+      const beatFrac = (t / SEC_PER_BEAT) % 1;
+      const beatPulse = Math.max(0, 1 - beatFrac * 2.5);
+      document.getElementById('beatDot').style.transform = `scale(${1 + beatPulse * 0.65})`;
+      drawParticles(dt, beatPulse);
+
+      let activeIdx = 0;
+      for (let i = 0; i < SCENES.length; i++) {
+        const sc = SCENES[i];
+        const el = document.getElementById(sc.id);
+        if (t >= sc.start && (t < sc.end || (i === SCENES.length - 1 && t <= TOTAL_DURATION))) {
+          el.classList.add('active');
+          activeIdx = i;
+        } else {
+          el.classList.remove('active');
+        }
+      }
+      document.getElementById('chapterBadge').textContent = SCENES[activeIdx].title;
+      document.getElementById('subtitleText').textContent = SCENES[activeIdx].sub;
+
+      if (activeIdx === 1) {
+        const bars = barsWrap.children;
+        for (let i = 0; i < bars.length; i++) {
+          const val = 18 + 76 * Math.abs(Math.sin(t * 7.2 + i * 0.45));
+          bars[i].style.height = `${Math.round(val)}%`;
+        }
+        const nIdx = Math.floor((t - 3.5) * 3.2) % 8;
+        document.querySelectorAll('#scene1Notes .s1-note').forEach((el, idx) => {
+          el.classList.toggle('bg-amber-300', idx === nIdx);
+          el.classList.toggle('text-amber-950', idx === nIdx);
+        });
+      }
+
+      if (activeIdx === 2) {
+        const elapsed = t - 8.5;
+        const scanPct = 12 + 76 * (0.5 + 0.5 * Math.sin(elapsed * 3.2));
+        document.getElementById('omrScanBeam').style.top = `${scanPct}%`;
+        const tilt = elapsed < 1.2 ? -3.5 * (1 - elapsed / 1.2) : 0;
+        document.getElementById('omrTiltStaff').style.transform = `rotate(${tilt.toFixed(2)}deg)`;
+      }
+
+      if (activeIdx === 3) {
+        const stepIdx = Math.floor((t - 13.5) * 3.5) % 8;
+        const leftToks = document.querySelectorAll('#aiSyncLeftDemo .sync-demo-tok');
+        const rightToks = document.querySelectorAll('#aiSyncRightDemo .sync-demo-svg');
+        leftToks.forEach((el, idx) => {
+          el.className = idx === stepIdx
+            ? 'sync-demo-tok px-2.5 py-1 rounded-lg bg-amber-300 text-amber-950 font-black scale-110 transition-transform'
+            : 'sync-demo-tok px-2.5 py-1 rounded-lg bg-white/10 text-slate-200 transition-transform';
+        });
+        rightToks.forEach((el, idx) => {
+          el.className = idx === stepIdx
+            ? 'sync-demo-svg px-2.5 py-1 rounded-xl bg-amber-300 text-amber-950 scale-110 transition-transform'
+            : 'sync-demo-svg px-2.5 py-1 rounded-xl transition-transform';
+        });
+      }
+
+      if (isPlaying && bgmEnabled) {
+        while (lastScheduledEventIdx + 1 < LALA_EVENTS.length && LALA_EVENTS[lastScheduledEventIdx + 1].time <= t) {
+          lastScheduledEventIdx++;
+          const ev = LALA_EVENTS[lastScheduledEventIdx];
+          if (ev.type === 'hat') playHiHat(ev.vel);
+          else playBrightPiano(ev.notes, ev.durSec, ev.vel);
+        }
+      }
+    }
+
+    function loop(timestamp) {
+      let dt = 0.016;
+      if (lastTimestamp !== null && isPlaying) {
+        dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+        currentTime += dt;
+        if (currentTime >= TOTAL_DURATION) {
+          currentTime = TOTAL_DURATION;
+          isPlaying = false;
+          document.getElementById('playPauseIcon').textContent = '▶';
+          document.getElementById('playPauseLabel').textContent = '重播';
+        }
+      }
+      lastTimestamp = timestamp;
+      updateFrame(currentTime, isPlaying ? dt : 0);
+      requestAnimationFrame(loop);
+    }
+
+    function toggleVideoPlay() {
+      event?.stopPropagation();
+      unlockAndEnableBgm();
+      if (currentTime >= TOTAL_DURATION) {
+        currentTime = 0;
+        lastScheduledEventIdx = -1;
+      }
+      isPlaying = !isPlaying;
+      document.getElementById('playPauseIcon').textContent = isPlaying ? '⏸' : '▶';
+      document.getElementById('playPauseLabel').textContent = isPlaying ? '暂停' : '播放';
+    }
+
+    function restartVideo() {
+      unlockAndEnableBgm();
+      currentTime = 0;
+      lastScheduledEventIdx = -1;
+      isPlaying = true;
+      document.getElementById('playPauseIcon').textContent = '⏸';
+      document.getElementById('playPauseLabel').textContent = '暂停';
+    }
+
+    function jumpToTime(sec) {
+      unlockAndEnableBgm();
+      currentTime = Math.max(0, Math.min(TOTAL_DURATION, sec));
+      syncEventCursorToTime(currentTime);
+      isPlaying = true;
+      document.getElementById('playPauseIcon').textContent = '⏸';
+      document.getElementById('playPauseLabel').textContent = '暂停';
+      updateFrame(currentTime, 0);
+    }
+
+    function seekFromClick(e) {
+      unlockAndEnableBgm();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      currentTime = ratio * TOTAL_DURATION;
+      syncEventCursorToTime(currentTime);
+      updateFrame(currentTime, 0);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
