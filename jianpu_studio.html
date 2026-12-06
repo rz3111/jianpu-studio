@@ -2560,11 +2560,18 @@
         ctx.stroke();
       }
 
-      // 计算音高 Y 轴映射 (以当前音符范围为准)
-      const validMidis = frames.filter(f => f.midi > 0).map(f => f.midi);
-      if (validMidis.length === 0) return;
-      const minMidi = Math.min(...validMidis) - 2;
-      const maxMidi = Math.max(...validMidis) + 2;
+      // 计算音高 Y 轴映射 (安全遍历避免长音频展开运算符栈溢出)
+      let rawMin = Infinity, rawMax = -Infinity;
+      for (let i = 0; i < frames.length; i++) {
+        const m = frames[i].midi;
+        if (m > 0) {
+          if (m < rawMin) rawMin = m;
+          if (m > rawMax) rawMax = m;
+        }
+      }
+      if (!Number.isFinite(rawMin)) return;
+      const minMidi = rawMin - 2;
+      const maxMidi = rawMax + 2;
       const midiSpan = Math.max(12, maxMidi - minMidi);
 
       const toY = (midi) => canvas.height - ((midi - minMidi) / midiSpan) * (canvas.height - 18) - 9;
@@ -2592,14 +2599,16 @@
       }
       ctx.stroke();
 
-      // 2. 绘制量化后的音符块 (半透明圆角药丸胶囊)
+      // 2. 绘制量化后的音符块 (优先使用真实 startTime/endTime 与音高曲线严格对齐)
       const secPerBeat = 60 / STATE.bpm;
       let timeCursor = 0;
 
       notes.forEach((n, idx) => {
         const durSec = n.duration * secPerBeat;
-        const x = toX(timeCursor);
-        const w = Math.max(4, toX(durSec));
+        const startT = (n.startTime !== undefined && n.endTime !== undefined) ? n.startTime : timeCursor;
+        const spanSec = (n.startTime !== undefined && n.endTime !== undefined) ? Math.max(0.05, n.endTime - n.startTime) : durSec;
+        const x = toX(startT);
+        const w = Math.max(4, toX(spanSec));
         if (!n.isRest && n.midi > 0) {
           const y = toY(n.midi) - 5;
           const conf = n.confidence !== undefined ? n.confidence : 0.85;
