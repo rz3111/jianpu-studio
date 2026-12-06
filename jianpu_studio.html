@@ -5056,6 +5056,7 @@
       const beatsPerMeasure = parseInt(STATE.timeSig.split('/')[0], 10) || 4;
       const beatUnit = parseInt(STATE.timeSig.split('/')[1], 10) || 4;
       const measureCapacity = beatsPerMeasure * (4 / beatUnit);
+      const useExplicitBars = STATE.notes.some(n => n.barAfter);
 
       const tokens = [];
       let currentMeasureBeats = 0;
@@ -5093,7 +5094,7 @@
             currentMeasureBeats += 1;
 
             for (let k = 1; k < wholeBeats; k++) {
-              if (currentMeasureBeats >= measureCapacity - 0.01) {
+              if (!useExplicitBars && currentMeasureBeats >= measureCapacity - 0.01) {
                 tokens.push({ type: 'bar' });
                 currentMeasureBeats = 0;
               }
@@ -5135,7 +5136,12 @@
           currentMeasureBeats += rem;
         }
 
-        if (currentMeasureBeats >= measureCapacity - 0.05) {
+        if (useExplicitBars) {
+          if (note.barAfter) {
+            tokens.push({ type: 'bar' });
+            currentMeasureBeats = 0;
+          }
+        } else if (currentMeasureBeats >= measureCapacity - 0.05) {
           tokens.push({ type: 'bar' });
           currentMeasureBeats = 0;
         }
@@ -5184,7 +5190,7 @@
         currentLine.push(tok);
         if (tok.type === 'bar' || tok.type === 'endbar') {
           barsInLine++;
-          if (barsInLine >= 4) {
+          if (barsInLine >= 4 || (barsInLine >= 2 && currentLine.length >= 16)) {
             lines.push(currentLine);
             currentLine = [];
             barsInLine = 0;
@@ -5351,6 +5357,7 @@
       const beatsPerMeasure = parseInt(STATE.timeSig.split('/')[0], 10) || 4;
       const beatUnit = parseInt(STATE.timeSig.split('/')[1], 10) || 4;
       const measureCapacity = beatsPerMeasure * (4 / beatUnit);
+      const useExplicitBars = STATE.notes.some(n => n.barAfter);
 
       let parts = [];
       let accBeats = 0;
@@ -5373,7 +5380,12 @@
 
         parts.push(str);
         accBeats += n.duration;
-        if (accBeats >= measureCapacity - 0.05) {
+        if (useExplicitBars) {
+          if (n.barAfter) {
+            parts.push('|');
+            accBeats = 0;
+          }
+        } else if (accBeats >= measureCapacity - 0.05) {
           parts.push('|');
           accBeats = 0;
         }
@@ -5424,6 +5436,9 @@
       for (const tok of rawTokens) {
         if (tok === '|') {
           displayTokens.push({ text: '|', isBar: true, noteIdx: -1 });
+          if (parsed.length > 0) {
+            parsed[parsed.length - 1].barAfter = true;
+          }
           hasNoteInMeasure = false;
           continue;
         }
@@ -6096,7 +6111,7 @@
         currentLine.push(tok);
         if (tok.type === 'bar' || tok.type === 'endbar') {
           barsInLine++;
-          if (barsInLine >= 4) {
+          if (barsInLine >= 4 || (barsInLine >= 2 && currentLine.length >= 16)) {
             lines.push(currentLine);
             currentLine = [];
             barsInLine = 0;
