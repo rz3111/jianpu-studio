@@ -3315,12 +3315,33 @@
     function omrRemoveStaffLines(binary, w, h, staves, t) {
       const nb = new Uint8Array(binary);
       const maxRun = Math.max(2, t + 2); // 谱线自身厚度 t (+抗锯齿 1~2px)；过宽会把与谱线重叠的细斜梁一起擦掉
+      const runAt = (x, ly) => {
+        let yc = -1;
+        for (let dy = 0; dy <= t + 2 && yc < 0; dy++) {
+          if (ly + dy < h && binary[(ly + dy) * w + x]) yc = ly + dy;
+          else if (ly - dy >= 0 && binary[(ly - dy) * w + x]) yc = ly - dy;
+        }
+        if (yc < 0) return 0;
+        let ya = yc, yb = yc;
+        while (ya > 0 && binary[(ya - 1) * w + x]) ya--;
+        while (yb < h - 1 && binary[(yb + 1) * w + x]) yb++;
+        return yb - ya + 1;
+      };
       for (const st of staves) {
         for (let k = 0; k < 5; k++) {
+          // v6：逐线实测粗细 (照片/模糊图里谱线常比全局 t 粗 2~3px，按全局 t 去线会残留整段谱线)
+          const runs = [];
+          for (let x = Math.max(0, st.x0); x <= Math.min(w - 1, st.x1); x += 3) {
+            const r = runAt(x, Math.round(st.lineY(k, x)));
+            if (r > 0 && r <= st.spacing * 0.5) runs.push(r);
+          }
+          runs.sort((a, b) => a - b);
+          const lt = runs.length ? runs[Math.floor(runs.length / 2)] : t;
+          const maxRunK = Math.max(maxRun, Math.min(Math.round(st.spacing * 0.45), lt + 2));
           for (let x = Math.max(0, st.x0 - 2); x <= Math.min(w - 1, st.x1 + 2); x++) {
             const ly = Math.round(st.lineY(k, x));
             let yc = -1;
-            for (let dy = 0; dy <= t + 1 && yc < 0; dy++) {
+            for (let dy = 0; dy <= Math.max(t + 1, Math.ceil(lt / 2) + 1) && yc < 0; dy++) {
               if (ly + dy < h && binary[(ly + dy) * w + x]) yc = ly + dy;
               else if (ly - dy >= 0 && binary[(ly - dy) * w + x]) yc = ly - dy;
             }
@@ -3328,7 +3349,7 @@
             let ya = yc, yb = yc;
             while (ya > 0 && binary[(ya - 1) * w + x]) ya--;
             while (yb < h - 1 && binary[(yb + 1) * w + x]) yb++;
-            if (yb - ya + 1 <= maxRun) for (let y = ya; y <= yb; y++) nb[y * w + x] = 0;
+            if (yb - ya + 1 <= maxRunK) for (let y = ya; y <= yb; y++) nb[y * w + x] = 0;
           }
         }
       }
@@ -3720,7 +3741,7 @@
               if (!box) return null;
               const feat = omrDigitFeatures(nbL, wL, box);
               const md = omrMatchDigit(feat);
-              if (!md || md.dist > 2.2) return null; // 不像任何数字 (例如音符+符干) → 不是拍号
+              if (!md || md.dist > 4.5) return null; // 不像任何数字 (例如音符+符干) → 不是拍号
               txt += md.digit;
             }
             return txt ? parseInt(txt, 10) : null;
@@ -4329,7 +4350,7 @@
             feat.hs = box.h / s;
             const mr = omrMatchRest(feat);
             if (opts.debug) (st._restC = st._restC || []).push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, mr });
-            if (!mr || mr.dist > 2.0) continue;
+            if (!mr || mr.dist > 5.0) continue;
             const dur = { q: 1, e: 0.5, s: 0.25, t: 0.125 }[mr.d];
             rests.push({ isRest: true, kind: mr.d, duration: dur, hd: { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, cx, cy } });
           }
@@ -4359,7 +4380,7 @@
             const tfeat = omrDigitFeatures(R.m, R.w, box);
             const md = omrMatchTuplet(tfeat);
             if (opts.debug) (st._tupC = st._tupC || []).push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, md });
-            if (!md || md.dist > 3.0) continue;
+            if (!md || md.dist > 6.0) continue;
             tuplets.push({ cx: c.cx, cy: c.cy, n: +md.digit, dist: md.dist });
           }
         }
