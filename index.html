@@ -3767,6 +3767,33 @@
         st.regionBottom = Math.min(h - 1, Math.round(Math.min(dn, st.lines[4] + st.spacing * 6)));
       });
 
+      // —— v6：谱表分组 (大谱表 / 钢琴谱)：相邻两行谱表在左端起始线或小节线处被竖线连通 → 同一系统 ——
+      {
+        let sys = 0;
+        staves.forEach((st, i) => {
+          if (i === 0) { st.system = 0; return; }
+          const pv = staves[i - 1];
+          const ya = Math.round(pv.lines[4]) + 1, yb = Math.round(st.lines[0]) - 1;
+          let connected = false;
+          if (yb - ya < Math.max(pv.spacing, st.spacing) * 14) {
+            const xEnd = Math.min(pv.x1, st.x1);
+            for (let x = Math.max(0, Math.min(pv.x0, st.x0) - 3); x <= xEnd && !connected; x++) {
+              // 只检查左端附近与右端附近 (起始线、终止线)，以及整行中任意满高竖线 (贯穿的小节线)
+              let ink = 0;
+              for (let y = ya; y <= yb; y++) if (binary[y * w + x]) ink++;
+              if (ink >= (yb - ya + 1) * 0.92) connected = true;
+            }
+          }
+          if (!connected) sys++;
+          st.system = sys;
+        });
+        const bySys = {};
+        staves.forEach(st => { (bySys[st.system] = bySys[st.system] || []).push(st); });
+        Object.values(bySys).forEach(list => {
+          list.forEach((st, k) => { st.staffInSystem = k; st.stavesInSystem = list.length; st.inMelody = k === 0; });
+        });
+      }
+
       // —— 符头候选：腐蚀后保留“实心椭圆核” ——
       const rx = Math.max(1, Math.round(S * 0.28));
       const ry = Math.max(1, Math.round(S * 0.2));
@@ -3881,9 +3908,38 @@
           if (c.x0 <= st.headerEnd || c.w > Math.max(3, s * 0.45)) continue;
           const topOk = Math.abs(c.y0 - st.lineY(0, c.cx)) <= s * 0.35;
           const botOk = Math.abs(c.y1 - st.lineY(4, c.cx)) <= s * 0.35;
-          if (topOk && botOk) barlines.push(c.cx);
+          // v6：大谱表/钢琴谱的小节线贯穿两行谱表 → 一端恰在谱表边线，另一端一直延伸到与相邻谱表的分界
+          const toNextStaff = topOk && sIdx < staves.length - 1 && c.y1 >= yBot - 1 && c.y1 > st.lineY(4, c.cx) + s * 0.5;
+          const fromPrevStaff = botOk && sIdx > 0 && c.y0 <= yTop + 1 && c.y0 < st.lineY(0, c.cx) - s * 0.5;
+          if ((topOk && botOk) || toNextStaff || fromPrevStaff) {
+            // 延伸段必须是一条不含符头的细竖线 (排除长符干)
+            if ((toNextStaff || fromPrevStaff) && omrHasHeadCore(er, w, c, s)) continue;
+            barlines.push(c.cx);
+          }
         }
+        // ===== v6：粗小节线 (终止线 / 反复记号) 与反复记号的两个点 =====
+        const repeats = [];
+        const repeatDots = [];
+        {
+          const L = (k, x) => st.lineY(k, x);
+          for (const c of comps) {
+            if (c.x0 <= st.headerEnd - s * 0.5 || c.w <= Math.max(3, s * 0.3) || c.w > s * 0.9 || c.area < c.w * c.h * 0.8) continue;
+            const topOk = Math.abs(c.y0 - L(0, c.cx)) <= s * 0.35, botOk = Math.abs(c.y1 - L(4, c.cx)) <= s * 0.35;
+            const toNext = topOk && sIdx < staves.length - 1 && c.y1 >= yBot - 1;
+            const fromPrev = botOk && sIdx > 0 && c.y0 <= yTop + 1;
+            if (!((topOk && botOk) || toNext || fromPrev)) continue;
+            barlines.push(c.cx);
+            const dotsAt = (xa, xb) => comps.filter(d => d.cx >= xa && d.cx <= xb && d.w >= s * 0.2 && d.w <= s * 0.7 && d.h >= s * 0.2 && d.h <= s * 0.7 &&
+              d.area >= d.w * d.h * 0.5 && (Math.abs(d.cy - (L(1, d.cx) + L(2, d.cx)) / 2) <= s * 0.3 || Math.abs(d.cy - (L(2, d.cx) + L(3, d.cx)) / 2) <= s * 0.3));
+            const left = dotsAt(c.x0 - s * 1.8, c.x0 - 1), right = dotsAt(c.x1 + 1, c.x1 + s * 1.8);
+            if (left.length >= 2) { repeats.push({ x: c.cx, type: 'end' }); repeatDots.push(...left); }
+            if (right.length >= 2) { repeats.push({ x: c.cx, type: 'start' }); repeatDots.push(...right); }
+          }
+        }
+        st.repeats = repeats;
         barlines.sort((a, b) => a - b);
+        // 双线 / 细粗线 合并为一条
+        for (let i = barlines.length - 1; i > 0; i--) if (barlines[i] - barlines[i - 1] < s * 1.2) barlines.splice(i - 1, 1);
         st.barlines = barlines;
 
         // ===== 符头 =====
@@ -3954,7 +4010,8 @@
         }
         for (const hl of merged) {
           const hw = hl.x1 - hl.x0 + 1, hh = hl.y1 - hl.y0 + 1;
-          if (hw < s * 0.45 || hw > s * 1.3 || hh < s * 0.22 || hh > s * 0.8 || hw < hh * 1.15) continue; // 符头内腔扁宽；♯ 中心小方洞被排除
+          const wholeLike = hw >= s * 0.55 && hh >= s * 0.6 && hh <= s * 0.95; // v6：全音符内腔是斜置的高椭圆
+          if (hw < s * 0.45 || hw > s * 1.3 || hh < s * 0.22 || (hh > s * 0.8 && !wholeLike) || (hw < hh * 1.15 && !wholeLike)) continue; // 符头内腔扁宽；♯ 中心小方洞被排除
           const ratio = hl.area / (hw * hh);
           if (ratio < 0.45 || ratio > 0.9) continue; // 椭圆内腔 ≈ π/4；谱线与符干围成的矩形空隙 ≈ 1
           const pad = Math.max(2, Math.round(s * 0.3));
@@ -4087,6 +4144,9 @@
           }
           // 空心符头的符干方向须合乎记谱规范 (上行在右、下行在左)；♭ 的圆腹是“左侧上行”，据此排除
           if (hasStem && hd.hollow && ((stem.side < 0 && stem.dir < 0) || (stem.side > 0 && stem.dir > 0))) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'flatbowl' }); continue; }
+          // v6：八分/十六分符尾的弯钩内侧白洞会被当成空心符头——其“符干”另一端落在一个实心符头上
+          if (hasStem && hd.hollow && heads.some(o => o !== hd && !o.hollow && stem.x >= o.x0 - s * 0.4 && stem.x <= o.x1 + s * 0.4 &&
+              Math.abs(stem.end - o.cy) <= s * 0.9)) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'flaghole' }); continue; }
           if (!hasStem && !hd.hollow) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'nostem' + Math.round(stem.len) }); continue; } // 实心符头必有符干 (排除文字/力度记号/连线团块)
           if (hd.hollow && !hasStem && (step < -4 || step > 12)) continue;
           if (!ledgerOk(hd, step)) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'ledger' }); continue; }
@@ -4097,6 +4157,7 @@
           let hasDot = false;
           const dotY = (Math.abs(step) % 2 === 0) ? hd.cy - s * 0.5 : hd.cy;
           for (const c of comps) {
+            if (repeatDots.includes(c)) continue;
             if (c.x0 > hd.x1 + 1 && c.x0 < hd.x1 + s * 1.1 && c.w <= s * 0.6 && c.h <= s * 0.6 && c.w >= 2 && c.h >= 2 &&
                 Math.abs(c.cy - dotY) <= s * 0.35 && c.area >= c.w * c.h * 0.5) { hasDot = true; break; }
           }
@@ -4148,6 +4209,35 @@
           }
           n.accidental = acc;
         }
+        // ===== v6：和弦 (同一符干上的多个符头 / 同一位置的全音符)：保留最高音作旋律，其余标记为和弦内音 =====
+        {
+          const groups = [];
+          const sorted = uniq.slice().sort((a, b) => a.hd.cx - b.hd.cx);
+          for (const n of sorted) {
+            const hasStem = n.stem && n.stem.len >= s * 2;
+            const g = groups.find(gr => gr.some(m => {
+              const mStem = m.stem && m.stem.len >= s * 2;
+              if (hasStem && mStem) return Math.abs(m.stem.x - n.stem.x) <= Math.max(2, s * 0.3) && m.stem.dir === n.stem.dir &&
+                Math.abs(m.hd.cx - n.hd.cx) <= s * 1.6;
+              return !hasStem && !mStem && Math.abs(m.hd.cx - n.hd.cx) <= s * 0.6;
+            }));
+            if (g) g.push(n); else groups.push([n]);
+          }
+          for (const g of groups) {
+            if (g.length < 2) continue;
+            g.sort((a, b) => a.hd.cy - b.hd.cy);
+            // 时值取组内众数 (远离符杠的符头偶尔漏数一根符杠)
+            const cnt = {};
+            g.forEach(m => { cnt[m.duration] = (cnt[m.duration] || 0) + 1; });
+            let dur = g[0].duration, bc = 0;
+            Object.keys(cnt).forEach(k => { if (cnt[k] > bc) { bc = cnt[k]; dur = +k; } });
+            g.forEach((m, k) => { m.duration = dur; if (k > 0) m.chordSecondary = true; m.chordSize = g.length; });
+            // 旋律音的 x 统一到和弦位置，保持排序稳定
+            const cxMean = g.reduce((a, m) => a + m.hd.cx, 0) / g.length;
+            g.forEach(m => { m.chordX = cxMean; });
+          }
+        }
+
         // ===== v6：休止符 =====
         // 候选：正文区内、不与任何音符/符干/小节线/临时记号重叠的独立组件 (去线后断开的碎块先按竖直方向合并)
         const rests = [];
@@ -4196,6 +4286,7 @@
           // 附点休止符
           for (const r of rests) {
             for (const c of comps) {
+              if (repeatDots.includes(c)) continue;
               if (c.x0 > r.hd.x1 && c.x0 < r.hd.x1 + s * 0.9 && c.w <= s * 0.6 && c.h <= s * 0.6 && c.w >= 2 && c.h >= 2 &&
                   c.cy > st.lineY(0, c.cx) && c.cy < st.lineY(4, c.cx) && c.area >= c.w * c.h * 0.5 && !hitsNote(c)) { r.duration *= 1.5; r.hasDot = true; break; }
             }
@@ -4248,6 +4339,29 @@
       staves.forEach(st => { if (st.timeSig) { const k = st.timeSig.num + '/' + st.timeSig.den; tsVotes[k] = (tsVotes[k] || 0) + 1; } });
       let timeSig = null;
       Object.keys(tsVotes).forEach(k => { if (!timeSig || tsVotes[k] > tsVotes[timeSig]) timeSig = k; });
+
+      // v6：小节线 / 反复记号 → 落到旋律序列上；整小节休止 (全休止符独占一小节) 时值 = 拍号容量
+      const cap = timeSig ? (+timeSig.split('/')[0]) * 4 / (+timeSig.split('/')[1]) : 4;
+      staves.forEach(st => {
+        const mel = st._notes.filter(n => !n.chordSecondary);
+        const xOf = (n) => (n.chordX !== undefined ? n.chordX : n.hd.cx);
+        for (const bx of st.barlines) {
+          let last = null;
+          for (const n of mel) if (xOf(n) < bx) last = n;
+          if (last) last.barAfter = true;
+        }
+        if (mel.length) mel[mel.length - 1].barAfter = true; // 每行谱表结尾都是小节线
+        for (const r of (st.repeats || [])) {
+          if (r.type === 'start') { const f = mel.find(n => xOf(n) > r.x); if (f) f.repeatStart = true; }
+          else { let l = null; for (const n of mel) if (xOf(n) < r.x) l = n; if (l) l.repeatEnd = true; }
+        }
+        // 小节分组
+        const meas = [];
+        let cur = [];
+        for (const n of mel) { cur.push(n); if (n.barAfter) { meas.push(cur); cur = []; } }
+        if (cur.length) meas.push(cur);
+        for (const m of meas) if (m.length === 1 && m[0].isRest && m[0].kind === 'whole') m[0].duration = cap;
+      });
 
       return { staves, nb, t, S, keyFifths, timeSig, debug };
     }
