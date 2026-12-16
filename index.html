@@ -4402,12 +4402,10 @@
               if (!best || off < best.off) best = { g, off };
             }
             if (!best) continue;
-            for (const n of best.g) {
-              n.duration = n.duration * 2 / 3;
-              n.tuplet = 3;
-              // 和弦内音同步
-              uniq.forEach(m => { if (m.chordSecondary && m.chordX !== undefined && m.chordX === n.chordX) { m.duration = n.duration; m.tuplet = 3; } });
-            }
+            // 先只记下候选，最后结合小节时值校验再决定是否生效 (避免指法数字等被当成连音)
+            const gid = (st._tupGroups = st._tupGroups || []).length;
+            st._tupGroups.push({ g: best.g, dist: tp.dist });
+            for (const n of best.g) n.tupletCand = gid;
           }
         }
 
@@ -4502,6 +4500,21 @@
         for (const n of mel) { cur.push(n); if (n.barAfter) { meas.push(cur); cur = []; } }
         if (cur.length) meas.push(cur);
         for (const m of meas) if (m.length === 1 && m[0].isRest && m[0].kind === 'whole') m[0].duration = cap;
+        // 连音候选生效：已知小节容量时，只有小节超长且应用后更接近容量才生效；未知容量时只信很像的数字
+        const applyTup = (grp) => grp.g.forEach(n => { n.duration = n.duration * 2 / 3; n.tuplet = 3; });
+        for (const m of meas) {
+          const gids = Array.from(new Set(m.filter(n => n.tupletCand !== undefined).map(n => n.tupletCand)));
+          if (!gids.length) continue;
+          const grps = gids.map(id => st._tupGroups[id]).sort((a, b) => a.dist - b.dist);
+          for (const grp of grps) {
+            if (!grp.g.every(n => m.includes(n))) continue;
+            if (capKnown) {
+              const sum = m.reduce((a, n) => a + n.duration, 0);
+              const after = sum - grp.g.reduce((a, n) => a + n.duration, 0) / 3;
+              if (sum > cap + 0.01 && Math.abs(after - cap) < Math.abs(sum - cap) - 0.01) applyTup(grp);
+            } else if (grp.dist <= 3.0) applyTup(grp);
+          }
+        }
         // 小节时值校验 → 补漏检的三连音：小节超出 d，且恰有连续 3 个时值同为 d 的音 (常见于连音数字与符杠粘连)
         if (capKnown) {
           for (const m of meas) {
