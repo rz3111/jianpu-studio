@@ -10,8 +10,9 @@
 // Usage:
 //   node tools/audio_bench.js                         # all synthetic cases (tools/audio_synth.js)
 //   node tools/audio_bench.js --case piano            # only cases whose name contains "piano"
+//   node tools/audio_bench.js --songs                 # stereo band-song cases (vocal + accompaniment), --all = both suites
 //   node tools/audio_bench.js --audio song.mp3 --ref song.ref.json [--mode instrument]
-//   options: --html other.html  --json out.json  --quiet
+//   options: --html other.html  --json out.json  --quiet  --stereo (decode real audio as 2 channels, like the browser)
 //            --mode auto|vocal|instrument   (synthetic cases: override each case's source mode)
 //   Real-piano cases: set JIANPU_PIANO_SAMPLES to a folder of Salamander Grand Piano mp3s
 //   (C/Ds/Fs/A per octave, e.g. curl https://tonejs.github.io/audio/salamander/A4.mp3); otherwise skipped.
@@ -94,9 +95,11 @@ async function transcribe(html, samples, sampleRate, mode) {
   el('selectScaleMode').value = 'major';
   el('selectTimeSig').value = '4/4';
   const STATE = { bpm: 108, quantGrid: 0.5, scaleMode: 'major', key: 'C', timeSig: '4/4', analysisRunId: 0, notes: [] };
+  // samples: Float32Array (mono) or [left, right] (stereo, as the browser's AudioBuffer delivers it)
+  const chans = Array.isArray(samples) ? samples : [samples];
   STATE.currentAudioBuffer = {
-    sampleRate, numberOfChannels: 1, length: samples.length, duration: samples.length / sampleRate,
-    getChannelData: () => samples,
+    sampleRate, numberOfChannels: chans.length, length: chans[0].length, duration: chans[0].length / sampleRate,
+    getChannelData: (c) => chans[c || 0],
   };
   const sandbox = {
     console, Math, Array, Float32Array, Float64Array, Int32Array, Uint8Array, Int16Array, Uint16Array, Number, Object, JSON, Set, Map, Infinity, NaN, isFinite, isNaN, parseInt, parseFloat, Promise, Date,
@@ -108,18 +111,24 @@ async function transcribe(html, samples, sampleRate, mode) {
     onBpmInput: (v) => { STATE.bpm = parseInt(v, 10); },
     drawPitchContourCanvas: () => {}, updateHeaderLabels: () => {}, renderJianpuScore: () => {}, syncRawTextFromNotes: () => {},
     drawWaveform: () => {},
+    beginForeignTabWorkspace: () => null, endForeignTabWorkspace: () => {},
   };
   vm.createContext(sandbox);
   vm.runInContext(src + '\n;globalThis.__run = () => runAudioTranscription(true);', sandbox);
   const t0 = Date.now();
   await sandbox.__run();
   const ms = Date.now() - t0;
-  return { notes: STATE.notes || [], bpm: STATE.bpm, key: STATE.key, ms };
+  return { notes: STATE.notes || [], bpm: STATE.bpm, key: STATE.key, ms, mode: STATE.extractedMonoAudio ? STATE.extractedMonoAudio.mode : null, dualMono: !!STATE.audioDualMono, hiAccSuggested: !!STATE.hiAccSuggested };
 }
 
-function decodeWithFfmpeg(file, sr = 44100) {
-  const buf = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(sr), '-f', 'f32le', '-'], { maxBuffer: 1 << 30 });
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.length / 4).slice();
+function decodeWithFfmpeg(file, sr = 44100, stereo = false) {
+  // stereo=true returns [left, right] like AudioBuffer.getChannelData(0/1) (mono files are duplicated)
+  const buf = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-ac', stereo ? '2' : '1', '-ar', String(sr), '-f', 'f32le', '-'], { maxBuffer: 1 << 30 });
+  const all = new Float32Array(buf.buffer, buf.byteOffset, buf.length / 4);
+  if (!stereo) return all.slice();
+  const n = all.length >> 1, L = new Float32Array(n), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) { L[i] = all[2 * i]; R[i] = all[2 * i + 1]; }
+  return [L, R];
 }
 
 // ------------------------------------------------------------ metrics
@@ -203,23 +212,24 @@ async function main() {
   const cases = [];
   if (opt('audio')) {
     const ref = JSON.parse(fs.readFileSync(opt('ref'), 'utf8'));
-    cases.push({ name: path.basename(opt('audio')).replace(/\.[^.]+$/, '') + (ref.approx ? ' (approx ref)' : ''), sampleRate: 44100, samples: decodeWithFfmpeg(opt('audio')), mode: opt('mode', 'instrument'), ref });
+    cases.push({ name: path.basename(opt('audio')).replace(/\.[^.]+$/, '') + (ref.approx ? ' (approx ref)' : ''), sampleRate: 44100, samples: decodeWithFfmpeg(opt('audio'), 44100, args.includes('--stereo')), mode: opt('mode', 'instrument'), ref });
   } else {
-    const { buildCases } = require('./audio_synth');
+    const { buildCases, buildSongCases } = require('./audio_synth');
     const filt = opt('case', '');
-    for (const c of buildCases()) if (c.name.includes(filt)) cases.push(c);
+    const suite = args.includes('--songs') ? buildSongCases() : args.includes('--all') ? [...buildCases(), ...buildSongCases()] : buildCases();
+    for (const c of suite) if (c.name.includes(filt)) cases.push(c);
   }
   const rows = [];
   for (const c of cases) {
     const out = await transcribe(html, c.samples, c.sampleRate, opt('mode') && !opt('audio') ? opt('mode') : c.mode);
     const s = score(out, c.ref);
-    const secs = c.samples.length / c.sampleRate;
-    rows.push({ name: c.name, mode: c.mode, secs, ...s });
+    const secs = (Array.isArray(c.samples) ? c.samples[0] : c.samples).length / c.sampleRate;
+    rows.push({ name: c.name, mode: c.mode, usedMode: out.mode, secs, ...s });
     if (!quiet) {
       const pct = (x) => (x == null ? '  – ' : (100 * x).toFixed(0).padStart(3) + '%');
       console.log(`${c.name.padEnd(26)} F1 ${pct(s.F)} (P ${pct(s.P)} R ${pct(s.R)})  F1pc ${pct(s.F1pc)}  oct ${pct(s.octErr)}  mel ${pct(s.melAcc)}  onsetF1 ${pct(s.onsetF1)}  ` +
         `bpm ${String(s.bpm).padStart(3)}${s.tempoOk == null ? '' : s.tempoOk ? '✓' : '✗'}(${s.bpmTrue})  key ${s.key}${s.keyOk == null ? '' : s.keyOk ? '✓' : '✗'}  dur ${pct(s.durAcc)}  seq ${pct(s.seqAcc)}  ` +
-        `${s.nEst}/${s.nRef} notes  ${(s.ms / secs).toFixed(0)}ms/s`);
+        `${s.nEst}/${s.nRef} notes  ${(s.ms / secs).toFixed(0)}ms/s  [${out.mode}]`);
     }
   }
   if (rows.length > 1 && !quiet) {

@@ -291,7 +291,7 @@
               简谱工坊
             </h1>
             <span class="inline-flex items-center px-2.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase bg-gradient-to-r from-indigo-50 to-purple-50 text-indigo-700 rounded-full border border-indigo-200/60 shadow-2xs">
-              AI Atelier · v2.1
+              AI Atelier · v2.2
             </span>
           </div>
           <p class="text-[11px] text-slate-500 hidden sm:block tracking-wide">
@@ -420,11 +420,26 @@
                 <span class="text-[10px] text-indigo-500 font-mono">Source Mode</span>
               </div>
               <select id="selectAudioSourceMode" onchange="if(STATE.currentAudioBuffer) runAudioTranscription();" class="w-full text-xs bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1.5 text-slate-800 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer">
-                <option value="auto" selected>🪄 自动识别（推荐：自动判断单声部 / 多声部）</option>
+                <option value="auto" selected>🪄 自动识别（推荐：自动判断清唱 / 带伴奏歌曲 / 钢琴多声部）</option>
                 <option value="vocal">🎤 人声清唱 / 哼唱（单声部 pYIN，65–1400Hz）</option>
-                <option value="song_accompaniment">🎧 带伴奏歌曲（人声提取 + 抑制背景伴奏）</option>
+                <option value="song_accompaniment">🎧 带伴奏歌曲（中置人声提取 + 人声旋律跟踪，130–1200Hz）</option>
                 <option value="instrument">🎹 钢琴 / 多声部乐器（提取最高声部主旋律）</option>
               </select>
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none pt-0.5" title="仅对带伴奏歌曲生效：在浏览器内运行 Spleeter 人声分离模型 (MIT)，首次需下载约 54MB 并缓存，4 分钟歌曲约需半分钟到一分钟">
+                <input type="checkbox" id="chkAudioHiAcc" onchange="onHiAccToggle()" class="accent-indigo-600 cursor-pointer">
+                <span>🧠 高精度模式（AI 人声分离，仅带伴奏歌曲；首次下载约 54MB）</span>
+              </label>
+              <div id="hiAccStatus" class="hidden flex items-center justify-between gap-2 text-[10px] text-indigo-600 bg-indigo-50 rounded-lg px-2 py-1">
+                <span id="hiAccStatusText" class="truncate">准备中…</span>
+                <button type="button" onclick="cancelHiAcc()" class="shrink-0 px-2 py-0.5 rounded-md bg-white text-slate-600 border border-slate-200 hover:text-rose-600 cursor-pointer">取消</button>
+              </div>
+              <div id="hiAccHint" class="hidden text-[10px] leading-snug text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5 space-y-1">
+                <div id="hiAccHintText">这段录音左右声道几乎相同（单声道或现场录音），标准算法无法从中间分出人声，伴奏容易被当成旋律。建议开启 🧠 高精度模式（约多 30–40 秒，首次需下载约 54MB）。</div>
+                <div class="flex gap-1.5 justify-end">
+                  <button type="button" onclick="acceptHiAccHint()" class="px-2 py-0.5 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">开启高精度模式</button>
+                  <button type="button" onclick="dismissHiAccHint()" class="px-2 py-0.5 rounded-md bg-white text-slate-600 border border-slate-200 hover:text-slate-800 cursor-pointer">暂不</button>
+                </div>
+              </div>
             </div>
 
             <!-- 动态波形与音高水流谱 (尺寸增大 + 悬浮点击看大图) -->
@@ -517,9 +532,13 @@
             <div class="bg-white/90 border border-slate-200/70 rounded-2xl p-3 shadow-2xs space-y-2.5">
               <div class="flex items-center justify-between text-xs">
                 <span class="font-semibold text-slate-700">谱号模式：</span>
-                <div class="flex space-x-2.5">
+                <div class="flex space-x-2">
+                  <label class="inline-flex items-center text-xs text-slate-700 cursor-pointer" title="按每行谱号符号自动识别高音/低音/中音谱号（推荐）">
+                    <input type="radio" name="clefType" value="auto" checked onchange="reprocessSheetImage()" class="text-indigo-600 focus:ring-indigo-500 mr-1">
+                    <span>自动</span>
+                  </label>
                   <label class="inline-flex items-center text-xs text-slate-700 cursor-pointer">
-                    <input type="radio" name="clefType" value="treble" checked onchange="reprocessSheetImage()" class="text-indigo-600 focus:ring-indigo-500 mr-1">
+                    <input type="radio" name="clefType" value="treble" onchange="reprocessSheetImage()" class="text-indigo-600 focus:ring-indigo-500 mr-1">
                     <span>高音 (𝄞)</span>
                   </label>
                   <label class="inline-flex items-center text-xs text-slate-700 cursor-pointer">
@@ -1754,15 +1773,17 @@
     /* AUDIO-ENGINE-BEGIN */
     /**
      * ============================================================================
-     * 4. 音频转简谱引擎 v6 (纯前端、无服务器)
+     * 4. 音频转简谱引擎 v7 (纯前端、无服务器)
      *    - 单声部 (人声/哼唱)：pYIN 概率阈值 + 首谷底选择 (根治低八度误判) + HMM/Viterbi
      *    - 多声部 (钢琴/乐器)：STFT 谱峰 → 迭代多基频估计 (谐波加权 + 谱平滑扣除) →
      *      逐音高音符跟踪 → 高声部 (skyline) 主旋律提取
+     *    - 带伴奏歌曲：立体声中置提取 + 谐波显著性 + 人声活动检测 + Viterbi 人声主旋律跟踪 (v7)
+     *    - 自动识别：单声部 / 带伴奏歌曲 / 钢琴多声部 三分类 (多声部比例 + 谐波频率滑动度)
      *    - 公共后端：频谱通量起音、自相关 + 相位相干的速度/节拍估计、IOI 量化、调号判定
      *    基准测试：node tools/audio_bench.js
      * ============================================================================
      */
-    const AE_VERSION = 'v6';
+    const AE_VERSION = 'v7';
 
     // ---------- 基础 DSP ----------
     function aeFFT(re, im) {
@@ -2470,6 +2491,11 @@
             if (below >= 0.75 * p.strength) kc += 0.8 * Math.min(1.5, below / p.strength);
             const strong = g.cands.reduce((m, c) => Math.max(m, c.strength), 0);
             if (strong >= 1.3 * p.strength) kc += 0.8;
+            // v7：旋律音区附近 (±5 半音、非同音) 的明显新起音，且为本簇实际最高声部 → 旋律多为级进/小跳，
+            // 即使上一个旋律音仍在踏板延音中也应换音 (提升弱拍/下行旋律音召回)
+            const fresh = g.cands.filter(c => c.hasOnset !== false && !c.reStrike && c.midi !== p.midi && Math.abs(c.midi - p.midi) <= 5 && c.strength >= 0.4 * g.localMax &&
+              !g.cands.some(o => o.midi > c.midi && o.strength >= 0.5 * c.strength)).reduce((m, c) => Math.max(m, c.strength), 0);
+            kc += 1.3 * Math.min(1.5, fresh / g.localMax);
             put(p, { cost: st.cost + kc, note: p, chain: st.chain });
           }
           for (const c of g.cands) {
@@ -2490,6 +2516,245 @@
       for (let ch = best.chain; ch; ch = ch.prev) picked.push(ch.note);
       picked.reverse();
       return picked.map(top => ({ on: top.on, off: top.off, ringOff: top.ringOff, midi: top.midi, raw: top.raw, conf: Math.min(1, top.strength / maxS), strength: top.strength, hasOnset: top.hasOnset }));
+    }
+
+    // ---------- 带伴奏歌曲：人声感知主旋律提取 (v7) ----------
+    // 立体声中置提取 (逐频点 L/R 相似度掩码，Avendano) → 人声频段加权 → 谐波求和音高显著性
+    // (要求基频峰存在，抑制次谐波/低八度) → 人声活动检测 (中置能量占比 × 相对响度，3s 平滑)
+    // → 显著性峰 Viterbi 跟踪 (连续性 + 局部相对显著性清浊判决) → 单声部分音
+    const AE_SONG = { fLo: 100, fHi: 5000, t0: 0.6, pow: 2, minM: 48, maxM: 86, alpha: 0.8, H: 12, peakRel: 0.01, salRel: 0.35, maxPk: 6, maxSpk: 24,
+      bw: 6, fundK: 6, vadWin: 150, vadTh: 0.2, vK: 6, unvE: 1, we: 2, vSwitch: 3, jCap: 5, jump: 0.3, locW: 100, vc: 0.75 };
+
+    async function aeSongAnalyze(L, R, sr, P, progress) {
+      const N = 2048, hop = Math.round(sr / 100), half = N / 2;
+      const nF = Math.max(0, Math.floor((L.length - N) / hop) + 1);
+      const win = aeHann(N);
+      const lr = new Float32Array(N), li = new Float32Array(N), rr = new Float32Array(N), ri = new Float32Array(N);
+      const binHz = sr / N;
+      const kLo = Math.max(2, Math.floor(P.fLo / binHz)), kHi = Math.min(half - 2, Math.ceil(P.fHi / binHz));
+      // 人声频段加权：80Hz 以下置零 (底鼓/贝斯)，250–2500Hz 满权重，高频缓降
+      const wf = new Float32Array(half + 1);
+      for (let k = 0; k <= half; k++) { const f = k * binHz; wf[k] = f < 80 ? 0 : f < 250 ? (f - 80) / 170 : f < 2500 ? 1 : Math.max(0.15, 2500 / f); }
+      const mag = new Float32Array(half + 1);
+      const MINM = P.minM, NB = (P.maxM - P.minM) * 10 + 1;
+      const sal = new Float32Array(NB), fsal = new Float32Array(NB);
+      const peaksF = new Array(nF);
+      const energy = new Float32Array(nF), flux = new Float32Array(nF), ctr = new Float32Array(nF);
+      let prevLog = new Float32Array(half + 1), curLog = new Float32Array(half + 1);
+      const cosTab = new Float32Array(11); for (let d = 0; d <= 10; d++) cosTab[d] = Math.pow(Math.cos(d / 10 * Math.PI / 2), 2);
+      const alphaTab = []; for (let h = 0; h < 20; h++) alphaTab.push(Math.pow(P.alpha, h));
+      const pf = new Float32Array(64), pa = new Float32Array(64), order = [];
+      let lastYield = Date.now();
+      for (let t = 0; t < nF; t++) {
+        const off = t * hop;
+        for (let i = 0; i < N; i++) { lr[i] = L[off + i] * win[i]; li[i] = 0; }
+        aeFFT(lr, li);
+        if (R) { for (let i = 0; i < N; i++) { rr[i] = R[off + i] * win[i]; ri[i] = 0; } aeFFT(rr, ri); }
+        let e = 0, fl = 0, mx = 0, etot = 0;
+        for (let k = 0; k <= kHi + 1; k++) {
+          let m;
+          if (R) {
+            const a = lr[k], b = li[k], c = rr[k], d = ri[k];
+            const cross = Math.hypot(a * c + b * d, b * c - a * d), pw = a * a + b * b + c * c + d * d;
+            const psi = pw > 0 ? 2 * cross / pw : 0; // 1 = 居中同相 (人声)，0 = 偏左/偏右
+            const msk = Math.pow(Math.max(0, (psi - P.t0) / (1 - P.t0)), P.pow);
+            m = msk * 0.5 * Math.hypot(a + c, b + d);
+            if (k >= kLo && k <= kHi) etot += wf[k] * wf[k] * 0.5 * pw;
+          } else m = Math.hypot(lr[k], li[k]);
+          m *= wf[k];
+          mag[k] = m;
+          if (k >= kLo && k <= kHi) { e += m * m; if (m > mx) mx = m; const lg = Math.log(1 + 10 * m); curLog[k] = lg; const dd = lg - prevLog[k]; if (dd > 0) fl += dd; }
+        }
+        energy[t] = Math.sqrt(e); flux[t] = fl; ctr[t] = R ? e / (etot + 1e-12) : 1;
+        const tmp = prevLog; prevLog = curLog; curLog = tmp;
+        // 谱峰 (抛物线插值)，只保留最强的 maxSpk 个
+        let np = 0;
+        const thr = mx * P.peakRel;
+        for (let k = kLo; k <= kHi && np < 64; k++) {
+          const b = mag[k];
+          if (b > thr && b > mag[k - 1] && b >= mag[k + 1]) {
+            const A = Math.log(mag[k - 1] + 1e-9), Bv = Math.log(b + 1e-9), C = Math.log(mag[k + 1] + 1e-9);
+            const p = 0.5 * (A - C) / (A - 2 * Bv + C || 1e-9);
+            pf[np] = (k + p) * binHz; pa[np] = Math.exp(Bv - 0.25 * (A - C) * p); np++;
+          }
+        }
+        if (np > P.maxSpk) {
+          order.length = 0; for (let i = 0; i < np; i++) order.push(i);
+          order.sort((x, y) => pa[y] - pa[x]);
+          const keep = order.slice(0, P.maxSpk).sort((x, y) => x - y);
+          const f2 = keep.map(i => pf[i]), a2 = keep.map(i => pa[i]);
+          np = keep.length; for (let i = 0; i < np; i++) { pf[i] = f2[i]; pa[i] = a2[i]; }
+        }
+        // 谐波求和显著性 (10 音分分辨率)
+        sal.fill(0); fsal.fill(0);
+        for (let j = 0; j < np; j++) {
+          const f = pf[j], a = pa[j];
+          for (let h = 1; h <= P.H; h++) {
+            const m0 = aeHzToMidi(f / h);
+            if (m0 < MINM - 1) break;
+            if (m0 > P.maxM + 1) continue;
+            const c = (m0 - MINM) * 10;
+            const b0 = Math.max(0, Math.ceil(c - P.bw)), b1 = Math.min(NB - 1, Math.floor(c + P.bw));
+            const w = a * alphaTab[h - 1];
+            for (let b = b0; b <= b1; b++) { const v = w * cosTab[Math.min(10, Math.round(Math.abs(b - c)))]; sal[b] += v; if (h === 1) fsal[b] += v; }
+          }
+        }
+        // 基频峰必须存在：基频贡献占比过低的候选 (次谐波 / 低八度) 按比例降权
+        for (let b = 0; b < NB; b++) if (sal[b] > 0) sal[b] *= Math.min(1, P.fundK * fsal[b] / sal[b]);
+        let smx = 0; for (let b = 0; b < NB; b++) if (sal[b] > smx) smx = sal[b];
+        const pk = [];
+        if (smx > 0) for (let b = 1; b < NB - 1; b++) {
+          if (sal[b] >= sal[b - 1] && sal[b] > sal[b + 1] && sal[b] >= P.salRel * smx) {
+            const A = sal[b - 1], Bv = sal[b], C = sal[b + 1];
+            const p = 0.5 * (A - C) / (A - 2 * Bv + C || 1e-9);
+            pk.push({ m: MINM + (b + p) / 10, s: Bv });
+          }
+        }
+        pk.sort((x, y) => y.s - x.s);
+        peaksF[t] = pk.length > P.maxPk ? pk.slice(0, P.maxPk) : pk;
+        if (Date.now() - lastYield > 80) { lastYield = Date.now(); if (progress && (await progress(0.8 * t / nF)) === false) return null; }
+      }
+      return { peaksF, energy, flux, ctr, nF, hop, fps: sr / hop, timeOf: (t) => (t * hop + N / 2) / sr };
+    }
+
+    // 人声活动 (段落级)：中置能量占比 × 相对响度，±1.5s 平滑；前奏/间奏/尾奏的器乐段被置为静音
+    function aeSongVad(energy, ctr, P) {
+      const n = energy.length, W = P.vadWin;
+      const box = (a) => {
+        const cs = new Float64Array(n + 1); for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + a[i];
+        const o = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const lo = Math.max(0, i - W), hi = Math.min(n, i + W + 1); o[i] = (cs[hi] - cs[lo]) / (hi - lo); }
+        return o;
+      };
+      const es = box(energy), cs = box(ctr);
+      const p90 = aePercentile(Array.from(es), 0.9) || 1;
+      const v = new Float32Array(n);
+      for (let i = 0; i < n; i++) v[i] = cs[i] * es[i] / p90;
+      return v;
+    }
+
+    // 显著性峰 HMM/Viterbi：状态 = 清音 + 每帧前 vK 个显著性峰；清浊概率 = 人声活动 × 局部相对显著性
+    function aeSongViterbi(peaksF, vad, P) {
+      const T = peaksF.length;
+      const path = new Float32Array(T).fill(-1);
+      if (!T) return path;
+      const top = new Float32Array(T); for (let t = 0; t < T; t++) top[t] = peaksF[t].length ? peaksF[t][0].s : 0;
+      const W = P.locW, cs = new Float64Array(T + 1);
+      for (let t = 0; t < T; t++) cs[t + 1] = cs[t] + top[t];
+      let prevC = null, prevS = null;
+      const back = new Array(T);
+      for (let t = 0; t < T; t++) {
+        const pk = peaksF[t].length > P.vK ? peaksF[t].slice(0, P.vK) : peaksF[t];
+        const smx = pk.length ? pk[0].s : 1;
+        const lo = Math.max(0, t - W), hi = Math.min(T, t + W + 1), loc = (cs[hi] - cs[lo]) / (hi - lo) || 1;
+        const vs = 1 / (1 + Math.exp(-(top[t] / loc - P.vc) / 0.12));
+        const voicedP = Math.min(0.98, Math.max(0.02, (vad[t] >= P.vadTh ? 0.95 : 0.03) * vs));
+        const st = [{ m: -1, e: -Math.log(1 - voicedP) + (pk.length ? P.unvE : 0) }];
+        for (const p of pk) st.push({ m: p.m, e: -Math.log(voicedP) + P.we * -Math.log(p.s / smx) });
+        const cost = new Float64Array(st.length), bp = new Int16Array(st.length);
+        for (let s = 0; s < st.length; s++) {
+          if (!prevS) { cost[s] = st[s].e; continue; }
+          let best = Infinity, arg = 0;
+          for (let q = 0; q < prevS.length; q++) {
+            const a = prevS[q].m, b = st[s].m;
+            const tr = (a < 0 && b < 0) ? 0 : (a < 0 || b < 0) ? P.vSwitch : Math.min(P.jCap, P.jump * Math.max(0, Math.abs(a - b) - 0.25));
+            const c = prevC[q] + tr;
+            if (c < best) { best = c; arg = q; }
+          }
+          cost[s] = best + st[s].e; bp[s] = arg;
+        }
+        back[t] = { st, bp }; prevC = cost; prevS = st;
+      }
+      let s = 0; for (let k = 1; k < prevC.length; k++) if (prevC[k] < prevC[s]) s = k;
+      for (let t = T - 1; t >= 0; t--) { path[t] = back[t].st[s].m; s = back[t].bp[s]; }
+      return path;
+    }
+
+    // 中置声道提取音轨 (供「试听提取音轨」)：STFT 掩码 + 重叠相加
+    function aeCenterExtract(L, R, sr, P) {
+      const N = 2048, hop = 512, half = N / 2, win = aeHann(N);
+      const y = new Float32Array(L.length), wsum = new Float32Array(L.length);
+      const lr = new Float32Array(N), li = new Float32Array(N), rr = new Float32Array(N), ri = new Float32Array(N);
+      const kLo = Math.round(120 / sr * N);
+      for (let off = 0; off + N <= L.length; off += hop) {
+        for (let i = 0; i < N; i++) { lr[i] = L[off + i] * win[i]; li[i] = 0; rr[i] = R[off + i] * win[i]; ri[i] = 0; }
+        aeFFT(lr, li); aeFFT(rr, ri);
+        for (let k = 0; k <= half; k++) {
+          let gr = 0, gi = 0;
+          if (k >= kLo) {
+            const a = lr[k], b = li[k], c = rr[k], d = ri[k];
+            const cross = Math.hypot(a * c + b * d, b * c - a * d), pw = a * a + b * b + c * c + d * d;
+            const msk = Math.pow(Math.max(0, ((pw > 0 ? 2 * cross / pw : 0) - P.t0) / (1 - P.t0)), P.pow);
+            gr = msk * 0.5 * (a + c); gi = msk * 0.5 * (b + d);
+          }
+          lr[k] = gr; li[k] = -gi; // 共轭 → 正向 FFT 实现逆变换
+          if (k > 0 && k < half) { lr[N - k] = gr; li[N - k] = gi; }
+        }
+        aeFFT(lr, li);
+        for (let i = 0; i < N; i++) { y[off + i] += lr[i] / N * win[i]; wsum[off + i] += win[i] * win[i]; }
+      }
+      for (let i = 0; i < y.length; i++) if (wsum[i] > 1e-3) y[i] /= wsum[i];
+      return y;
+    }
+
+    async function aeTranscribeSong(L, R, sr, opts, progress) {
+      const P = Object.assign({}, AE_SONG, opts.song || {});
+      const A = await aeSongAnalyze(L, R, sr, P, progress);
+      if (!A) return null;
+      const vad = aeSongVad(A.energy, A.ctr, P);
+      const path = aeSongViterbi(A.peaksF, vad, P);
+      if (progress && (await progress(0.9)) === false) return null;
+      const onsets = aePickOnsets(A.flux, A.fps, 1.2);
+      const notes = aeSegmentMono(path, A.energy, onsets, A.timeOf, A.fps, { dipDb: opts.dipDb || 3.5 });
+      const frames = [];
+      for (let t = 0; t < A.nF; t++) frames.push({ time: A.timeOf(t), midi: path[t] > 0 ? Math.round(path[t]) : -1, rawMidi: path[t] > 0 ? path[t] : -1, clarity: path[t] > 0 ? 0.9 : 0 });
+      let vocalTrack = null;
+      if (R) vocalTrack = aeCenterExtract(L, R, sr, P);
+      return { notes, frames, flux: A.flux, fps: A.fps, timeOf: A.timeOf, onsetFrames: onsets, legato: false, vocalTrack };
+    }
+
+    // 自动识别用：谐波峰的频率是否持续滑动 (人声颤音/滑音) —— 钢琴等固定音高乐器的泛音频率几乎不动
+    // 返回 [0,1]：120ms 内频率摆动 > 25 音分的强谐波峰所占幅度比例
+    function aePitchMotion(x, sr) {
+      const N = 2048, hop = Math.round(sr / 100), half = N / 2, binHz = sr / N;
+      const nF = Math.floor((x.length - N) / hop);
+      if (nF < 24) return 0;
+      const win = aeHann(N), re = new Float32Array(N), im = new Float32Array(N), db = new Float32Array(half);
+      const k0 = Math.round(200 / binHz), k1 = Math.round(3000 / binHz);
+      const BL = 12, blocks = Math.min(60, Math.floor(nF / BL)), stride = Math.floor(nF / blocks);
+      const ampTh = Math.pow(10, -25 / 20);
+      const peaks = (off) => {
+        for (let i = 0; i < N; i++) { re[i] = (x[off + i] || 0) * win[i]; im[i] = 0; }
+        aeFFT(re, im);
+        let mx = -300;
+        for (let k = 1; k < half; k++) { db[k] = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-12); if (k >= k0 && k <= k1 && db[k] > mx) mx = db[k]; }
+        const out = [];
+        for (let k = k0; k <= k1; k++) if (db[k] > mx - 30 && db[k] > db[k - 1] && db[k] >= db[k + 1]) {
+          const a = db[k - 1], b = db[k], c = db[k + 1], p = 0.5 * (a - c) / (a - 2 * b + c || 1e-9);
+          out.push({ c: 1200 * Math.log2((k + p) * binHz), a: Math.pow(10, (b - mx) / 20) });
+        }
+        return out;
+      };
+      let move = 0, tot = 0;
+      for (let bi = 0; bi < blocks; bi++) {
+        const tracks = peaks(bi * stride * hop).filter(p => p.a > ampTh).map(p => ({ c: [p.c], a: p.a, alive: true }));
+        for (let j = 1; j < BL && tracks.length; j++) {
+          const cur = peaks((bi * stride + j) * hop);
+          for (const tr of tracks) {
+            if (!tr.alive) continue;
+            const last = tr.c[tr.c.length - 1];
+            let best = null, bd = 60;
+            for (const q of cur) { const d = Math.abs(q.c - last); if (d < bd) { bd = d; best = q; } }
+            if (best) tr.c.push(best.c); else tr.alive = false;
+          }
+        }
+        for (const tr of tracks) {
+          if (tr.c.length < BL) continue;
+          tot += tr.a;
+          if (Math.max(...tr.c) - Math.min(...tr.c) > 25) move += tr.a;
+        }
+      }
+      return tot ? move / tot : 0;
     }
 
     // ---------- 速度 / 节拍估计 ----------
@@ -2588,23 +2853,52 @@
       const sr = ds.sr;
       let polyStat = null;
       if (mode === 'auto') {
-        // 自动：多声部 (钢琴/伴奏乐器) 走多基频+主旋律提取，否则走单声部 pYIN
-        polyStat = aeEstimatePolyphony(aeFilter(x, aeBiquad('hp', 45, sr)), sr);
-        mode = polyStat.poly >= 0.5 ? 'instrument' : 'vocal';
+        // 自动三分类：单声部 → pYIN；多声部且谐波频率持续滑动 (人声颤音/滑音) → 带伴奏歌曲；
+        // 多声部且泛音频率固定 → 钢琴/乐器多基频 + 主旋律提取
+        const det = aeDetectSourceMode(x, sr);
+        mode = det.mode; polyStat = det.polyStat;
       }
-      // 去直流 + 低切 (人声模式 65Hz，保留男声低音哼唱；伴奏歌曲模式 120Hz)
-      x = aeFilter(x, aeBiquad('hp', mode === 'song_accompaniment' ? 120 : (mode === 'instrument' ? 45 : 65), sr));
-      let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
-      if (peak > 0) { const g = 0.9 / peak; for (let i = 0; i < x.length; i++) x[i] *= g; }
       const sens = opts.onsetSens || 'medium';
       const dipDb = sens === 'high' ? 2.5 : (sens === 'low' ? 5.5 : 3.5);
+      if (mode === 'song_accompaniment' && opts.separatedVocals) {
+        // 高精度模式：AI 分离出的人声音轨 → 单声部 pYIN → 按人声音轨能量去掉前奏/间奏的分离残留
+        const sv = aeDownsample(opts.separatedVocals.samples, opts.separatedVocals.sampleRate);
+        let v = aeFilter(sv.data, aeBiquad('hp', 65, sv.sr));
+        let pk = 0; for (let i = 0; i < v.length; i++) pk = Math.max(pk, Math.abs(v[i]));
+        if (pk > 0) { const g = 0.9 / pk; for (let i = 0; i < v.length; i++) v[i] *= g; }
+        // v2.2：分离出的人声带混响/颤音能量起伏，3.5dB 的能量谷会把长音切碎；只在分离音轨上要求 ≥8dB 的谷才分音
+        const res = await aeTranscribeMono(v, sv.sr, { minHz: 62, dipDb: Math.max(dipDb, 8) }, progress);
+        if (!res) return null;
+        res.notes = aeGateBySeparatedVocal(res.notes, v, sv.sr);
+        const out = aeFinishTranscription(res, opts, mode, polyStat, v, sv.sr);
+        out.separated = true;
+        return out;
+      }
+      if (mode === 'song_accompaniment') {
+        // 带伴奏歌曲：保留立体声做中置人声提取 (单声道文件直接用混音)
+        const st = opts.stereo;
+        const L = st && st.right ? aeDownsample(st.left, sampleRate).data : x;
+        const R = st && st.right ? aeDownsample(st.right, sampleRate).data : null;
+        const res = await aeTranscribeSong(L, R, sr, { dipDb }, progress);
+        if (!res) return null;
+        return aeFinishTranscription(res, opts, mode, polyStat, res.vocalTrack || x, sr);
+      }
+      // 去直流 + 低切 (人声模式 65Hz，保留男声低音哼唱；乐器模式 45Hz)
+      x = aeFilter(x, aeBiquad('hp', mode === 'instrument' ? 45 : 65, sr));
+      let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+      if (peak > 0) { const g = 0.9 / peak; for (let i = 0; i < x.length; i++) x[i] *= g; }
       let res;
       if (mode === 'instrument') {
         res = await aeTranscribePoly(x, sr, { minMidi: 40, maxMidi: 96 }, progress);
       } else {
-        res = await aeTranscribeMono(x, sr, { minHz: mode === 'song_accompaniment' ? 110 : 62, dipDb }, progress);
+        res = await aeTranscribeMono(x, sr, { minHz: 62, dipDb }, progress);
       }
       if (!res) return null;
+      return aeFinishTranscription(res, opts, mode, polyStat, x, sr);
+    }
+
+    // 公共后端：速度/节拍 → 量化网格 → 简谱时值
+    function aeFinishTranscription(res, opts, mode, polyStat, monoSamples, sr) {
       const notes = res.notes;
       let tempo = null;
       if (opts.autoTempo) tempo = aeEstimateTempo(notes, res.flux, res.fps, res.timeOf);
@@ -2624,12 +2918,12 @@
         phase = notes[0].on;
       }
       const q = aeQuantize(notes, exactBpm, phase, grid, res.legato);
-      return { notes, quantized: q, bpm, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples: x, monoSampleRate: sr, version: AE_VERSION };
+      return { notes, quantized: q, bpm, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples, monoSampleRate: sr, version: AE_VERSION };
     }
 
     function detectPitchYINCandidates(buffer, sampleRate, energy = 0.1) {
       const halfLen = Math.floor(buffer.length / 2);
-      const minTau = Math.max(2, Math.floor(sampleRate / 1050)); // ~C6 (1046Hz)
+      const minTau = Math.max(2, Math.floor(sampleRate / 1400)); // 与 pYIN 主引擎一致：上限约 1400Hz (F6)
       const maxTau = Math.min(halfLen - 2, Math.floor(sampleRate / 68));  // ~C2 (65Hz)
       const yinBuffer = new Float32Array(maxTau + 2);
 
@@ -2912,10 +3206,216 @@
      * 5. 执行音频精准转简谱 (音高平滑、八度纠偏、同音切分与量化)
      * ============================================================================
      */
+    // ---------- v7 高精度模式 (可选，默认关闭)：浏览器内 AI 人声分离 ----------
+    // Spleeter 2stems (Deezer, MIT 许可) 的 ONNX 版本 (sherpa-onnx 转换, fp16, 2×19.7MB) + onnxruntime-web (MIT)。
+    // 只有打开「高精度模式」且音源为带伴奏歌曲时才从 CDN 加载，并用 Cache API 缓存；之后完全在本地运行。
+    const AE_ML = {
+      ortScript: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js',
+      ortBase: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+      ortWasm: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm',
+      models: {
+        vocals: 'https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/resolve/93ba771920ade509f8cbd6825b1a90856c797e08/vocals.fp16.onnx',
+        accompaniment: 'https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/resolve/93ba771920ade509f8cbd6825b1a90856c797e08/accompaniment.fp16.onnx'
+      },
+      approxMB: 54,
+      cacheName: 'jianpu-studio-models-v1',
+      sessions: null,
+      scriptPromise: null,
+      active: null,              // 当前这一次分离的取消令牌 (每次识别各自一个，互不覆盖)
+      busy: Promise.resolve()    // 上一次分离彻底退出后才允许下一次使用模型 (ONNX 会话不能并发 run)
+    };
+
+    // 每次识别新建一个取消令牌：取消 = 中止下载 (AbortController) + 在分块/推理步骤之间抛出 AbortError
+    function aeMlNewToken(runId) {
+      const ctrl = new AbortController();
+      const token = {
+        runId, reason: null, signal: ctrl.signal,
+        get cancelled() { return this.reason !== null; },
+        cancel(reason) { if (this.reason === null) { this.reason = reason || 'user'; ctrl.abort(); } },
+        check() {
+          if (this.reason === null && runId !== STATE.analysisRunId) this.cancel('superseded');
+          if (this.reason !== null) throw new DOMException('aborted', 'AbortError');
+        }
+      };
+      return token;
+    }
+
+    function aeMlHideStatus() {
+      const bar = document.getElementById('hiAccStatus');
+      if (bar) bar.classList.add('hidden');
+    }
+
+    // 新的一次识别开始 (或用户取消)：作废正在进行的分离，并复位进度条
+    function aeMlCancelActive(reason) {
+      const t = AE_ML.active;
+      AE_ML.active = null;
+      if (t) t.cancel(reason);
+      aeMlHideStatus();
+    }
+
+    // 下载 (带进度、可取消) 并写入 Cache API；页面不在安全上下文 (file://) 时退化为普通下载
+    async function aeMlFetch(url, signal, onBytes) {
+      let cache = null;
+      try { if (typeof caches !== 'undefined') cache = await caches.open(AE_ML.cacheName); } catch (e) { cache = null; }
+      if (cache) {
+        const hit = await cache.match(url);
+        if (hit) { const b = await hit.arrayBuffer(); onBytes(b.byteLength, b.byteLength, true); return b; }
+      }
+      const resp = await fetch(url, { signal, mode: 'cors' });
+      if (!resp.ok) throw new Error(`下载失败 (${resp.status})`);
+      const total = +resp.headers.get('content-length') || 0;
+      const reader = resp.body.getReader();
+      const parts = [];
+      let got = 0;
+      for (;;) {
+        if (signal.aborted) { try { reader.cancel(); } catch (e) {} throw new DOMException('aborted', 'AbortError'); }
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        onBytes(got, total, false);
+      }
+      const blob = new Blob(parts);
+      if (cache) { try { await cache.put(url, new Response(blob, { headers: { 'content-type': 'application/octet-stream' } })); } catch (e) {} }
+      return await blob.arrayBuffer();
+    }
+
+    function aeMlLoadScript(src) {
+      if (window.ort) return Promise.resolve();
+      if (!AE_ML.scriptPromise) {
+        AE_ML.scriptPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src; s.async = true; s.crossOrigin = 'anonymous';
+          s.onload = () => resolve();
+          s.onerror = () => { AE_ML.scriptPromise = null; s.remove(); reject(new Error('onnxruntime-web 加载失败')); };
+          document.head.appendChild(s);
+        });
+      }
+      return AE_ML.scriptPromise;
+    }
+
+    async function aeMlEnsureSessions(token, onStatus) {
+      if (AE_ML.sessions) return AE_ML.sessions;
+      const signal = token.signal;
+      await aeMlLoadScript(AE_ML.ortScript);
+      token.check();
+      const files = [AE_ML.ortWasm, AE_ML.models.vocals, AE_ML.models.accompaniment];
+      const got = [0, 0, 0], tot = [14.8e6, 19.7e6, 19.7e6];
+      const report = (cached) => {
+        const g = got.reduce((a, b) => a + b, 0), t = tot.reduce((a, b) => a + b, 0);
+        onStatus(cached ? '读取本地缓存的 AI 模型…' : `下载 AI 模型 ${(g / 1e6).toFixed(1)} / ${(t / 1e6).toFixed(0)} MB (${Math.round(100 * g / t)}%)`);
+      };
+      const bufs = await Promise.all(files.map((u, i) => aeMlFetch(u, signal, (g, t, cached) => {
+        if (token.cancelled) return;
+        got[i] = g; if (t) tot[i] = t; report(cached);
+      })));
+      token.check();
+      onStatus('初始化 AI 模型…');
+      const ort = window.ort;
+      ort.env.wasm.wasmPaths = AE_ML.ortBase;
+      ort.env.wasm.wasmBinary = bufs[0];
+      ort.env.wasm.numThreads = 1; // GitHub Pages 非跨源隔离页面，不能多线程
+      const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+      const vocals = await ort.InferenceSession.create(bufs[1], opt);
+      token.check();
+      const accompaniment = await ort.InferenceSession.create(bufs[2], opt);
+      AE_ML.sessions = { ort, vocals, accompaniment }; // 会话与具体某次识别无关，可安全复用
+      token.check();
+      return AE_ML.sessions;
+    }
+
+    // Spleeter 2stems：44.1kHz 立体声 STFT (4096 点，跳 1024，0–11kHz 共 1024 频点)，每 512 帧一块送入
+    // 人声/伴奏两个模型，按 Wiener 比例掩码 V²/(V²+A²) 取出人声，逆 STFT 重叠相加 → 单声道人声 (44.1kHz)
+    async function aeSeparateVocalsSpleeter(L, R, sr, run, token, progress) {
+      const SR = 44100, N = 4096, H = 1024, F = 1024, CH = 512;
+      const rs = (x) => {
+        if (sr === SR) return x;
+        const n = Math.floor(x.length * SR / sr), y = new Float32Array(n), k = sr / SR;
+        for (let i = 0; i < n; i++) { const p = i * k, j = Math.floor(p), f = p - j; y[i] = (x[j] || 0) * (1 - f) + (x[j + 1] || 0) * f; }
+        return y;
+      };
+      const xl = rs(L), xr = R ? rs(R) : xl;
+      const len = xl.length, T = 1 + Math.floor(len / H), nChunks = Math.ceil(T / CH);
+      const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+      const out = new Float32Array(len + N), wsum = new Float32Array(len + N);
+      const re = new Float32Array(N), im = new Float32Array(N);
+      const specRe = [new Float32Array(CH * F), new Float32Array(CH * F)], specIm = [new Float32Array(CH * F), new Float32Array(CH * F)];
+      const mag = new Float32Array(2 * CH * F);
+      const sample = (x, i) => { const j = i - N / 2; return j >= 0 && j < len ? x[j] : 0; }; // center=true (零填充)
+      for (let k = 0; k < nChunks; k++) {
+        token.check();
+        mag.fill(0);
+        const f0 = k * CH, nf = Math.min(CH, T - f0);
+        for (let c = 0; c < 2; c++) {
+          const x = c ? xr : xl;
+          for (let q = 0; q < nf; q++) {
+            const off = (f0 + q) * H;
+            for (let i = 0; i < N; i++) { re[i] = sample(x, off + i) * win[i]; im[i] = 0; }
+            aeFFT(re, im);
+            const b = q * F;
+            for (let f = 0; f < F; f++) { specRe[c][b + f] = re[f]; specIm[c][b + f] = im[f]; mag[c * CH * F + b + f] = Math.hypot(re[f], im[f]); }
+          }
+        }
+        const input = new run.ort.Tensor('float32', mag, [2, 1, CH, F]);
+        token.check();
+        const v = (await run.vocals.run({ x: input }))[run.vocals.outputNames[0]].data;
+        token.check();
+        const a = (await run.accompaniment.run({ x: input }))[run.accompaniment.outputNames[0]].data;
+        token.check();
+        for (let q = 0; q < nf; q++) {
+          re.fill(0); im.fill(0);
+          const b = q * F;
+          for (let c = 0; c < 2; c++) {
+            for (let f = 0; f < F; f++) {
+              const vi = v[c * CH * F + b + f], ai = a[c * CH * F + b + f];
+              const m = (vi * vi + 5e-11) / (vi * vi + ai * ai + 1e-10);
+              re[f] += 0.5 * m * specRe[c][b + f]; im[f] += 0.5 * m * specIm[c][b + f];
+            }
+          }
+          // 单声道人声谱 → 逆 FFT (共轭技巧)，频点 ≥1024 (11kHz 以上) 置零
+          for (let f = 1; f < F; f++) { re[N - f] = re[f]; im[N - f] = -im[f]; } // 厄米对称
+          for (let f = 0; f < N; f++) im[f] = -im[f];
+          aeFFT(re, im);
+          const off = (f0 + q) * H;
+          for (let i = 0; i < N; i++) { out[off + i] += re[i] / N * win[i]; wsum[off + i] += win[i] * win[i]; }
+        }
+        if (progress) await progress((k + 1) / nChunks);
+        token.check();
+      }
+      const y = new Float32Array(len);
+      for (let i = 0; i < len; i++) { const w = wsum[i + N / 2]; y[i] = w > 1e-6 ? out[i + N / 2] / w : 0; }
+      return { samples: y, sampleRate: SR };
+    }
+
+    // 去掉分离残留 (前奏/间奏里的伴奏泄漏)：人声音轨能量 3s 平滑后低于全曲 90% 分位 0.3 倍的段落不出音
+    function aeGateBySeparatedVocal(notes, v, sr) {
+      const hop = Math.round(sr / 100), W = 2048, n = Math.max(1, Math.floor((v.length - W) / hop) + 1);
+      const e = new Float32Array(n);
+      for (let t = 0; t < n; t++) { let s = 0; for (let i = t * hop; i < t * hop + W; i++) s += v[i] * v[i]; e[t] = Math.sqrt(s); }
+      const vad = aeSongVad(e, new Float32Array(n).fill(1), AE_SONG);
+      return notes.filter(nt => {
+        const t0 = Math.max(0, Math.round((nt.on * sr - W / 2) / hop)), t1 = Math.min(n - 1, Math.round((nt.off * sr - W / 2) / hop));
+        let s = 0, c = 0; for (let t = t0; t <= t1; t++) { s += vad[t]; c++; }
+        return c > 0 && s / c >= 0.3;
+      });
+    }
+
+    function aeDetectSourceMode(x, sr) {
+      const xh = aeFilter(x, aeBiquad('hp', 45, sr));
+      const polyStat = aeEstimatePolyphony(xh, sr);
+      let mode = 'vocal';
+      if (polyStat.poly >= 0.5) {
+        polyStat.motion = aePitchMotion(xh, sr);
+        mode = polyStat.motion >= 0.27 ? 'song_accompaniment' : 'instrument';
+      }
+      return { mode, polyStat };
+    }
+
     async function runAudioTranscription(autoTempo = false) {
       const audioBuffer = STATE.currentAudioBuffer;
       if (!audioBuffer) return;
       const runId = ++STATE.analysisRunId;
+      // 新的一次识别：作废上一次尚未结束的 AI 人声分离 (它会在下一个分块边界退出)
+      aeMlCancelActive('superseded');
 
       const sampleRate = audioBuffer.sampleRate;
       // 立体声统一混音为单声道
@@ -2927,7 +3427,13 @@
       // 支持解析完整音频时长（最大 10 分钟）
       const maxSamples = Math.min(channelDataFull.length, sampleRate * 600);
       const channelData = channelDataFull.subarray(0, maxSamples);
+      // 带伴奏歌曲模式需要原始左右声道做中置人声提取
+      const stereo = right ? { left: left.subarray(0, maxSamples), right: right.subarray(0, maxSamples) } : null;
       const totalDurationSec = (maxSamples / sampleRate).toFixed(1);
+      // v2.2：单声道文件或左右声道几乎相同 (常见于现场/手机录音) 时中置提取失效。
+      // 阈值 0.995：实测现场双单声道录音 L/R 相关 ≈ 0.9997，真实立体声流行歌曲 0.7–0.8，合成带伴奏歌曲 0.979–0.984
+      const dualMono = !right || aeStereoCorrelation(left.subarray(0, maxSamples), right.subarray(0, maxSamples)) > 0.995;
+      setHiAccHint(false);
 
       const statusEl = document.getElementById('engineStatusIndicator');
       if (statusEl) statusEl.textContent = `全曲分析中 (0/${Math.round(totalDurationSec)}s)...`;
@@ -2944,8 +3450,23 @@
         return runId === STATE.analysisRunId;
       };
 
+      // 高精度模式 (可选)：带伴奏歌曲先用浏览器内 AI 模型分离人声
+      let coreMode = sourceMode, separatedVocals = null;
+      if (document.getElementById('chkAudioHiAcc')?.checked) {
+        if (sourceMode === 'auto') {
+          const ds = aeDownsample(channelData, sampleRate);
+          coreMode = aeDetectSourceMode(ds.data, ds.sr).mode;
+        }
+        if (coreMode === 'song_accompaniment') {
+          separatedVocals = await runHiAccSeparation(stereo, channelData, sampleRate, runId, statusEl);
+          if (runId !== STATE.analysisRunId) return;
+        }
+      }
+
       const result = await transcribeAudioCore(channelData, sampleRate, {
-        sourceMode,
+        sourceMode: coreMode,
+        separatedVocals,
+        stereo,
         onsetSens,
         autoTempo: autoTempo || keyIsAuto,
         autoGrid: autoTempo,
@@ -2957,7 +3478,7 @@
       // 识别期间用户可能已切到其它模式：结果只写入「音频」模式自己的工作区
       const foreignWs = beginForeignTabWorkspace('audio');
 
-      STATE.extractedMonoAudio = { samples: result.monoSamples, sampleRate: result.monoSampleRate, mode: result.mode };
+      STATE.extractedMonoAudio = { samples: result.monoSamples, sampleRate: result.monoSampleRate, mode: result.mode, separated: !!result.separated };
 
       // 新文件自动选择了十六分音符量化：同步界面按钮状态 (不触发重新分析)
       if (result.grid !== STATE.quantGrid) {
@@ -3052,10 +3573,95 @@
       updateHeaderLabels();
       renderJianpuScore();
       syncRawTextFromNotes();
-      const modeLabel = result.mode === 'instrument' ? '多声部/乐器主旋律' : (result.mode === 'song_accompaniment' ? '带伴奏人声' : '单声部人声/哼唱');
+      const modeLabel = result.mode === 'instrument' ? '多声部/乐器主旋律' : (result.mode === 'song_accompaniment' ? (result.separated ? '带伴奏人声 · AI 人声分离' : '带伴奏人声') : '单声部人声/哼唱');
       const doneMsg = `全曲识别完成！共解析 ${STATE.notes.length} 个音符 (${totalDurationSec}s，${sourceMode === 'auto' ? '自动识别为' : ''}${modeLabel}，调性: 1=${STATE.key}，${STATE.bpm} BPM)`;
       endForeignTabWorkspace(foreignWs);
       showToast(foreignWs ? doneMsg + '，结果已存入「音频」模式，切回即可查看' : doneMsg, 'success');
+      // v2.2：带伴奏歌曲 + 单声道/双声道相同 → 不阻塞地建议高精度模式 (不自动开启)
+      STATE.audioDualMono = dualMono;
+      const suggest = dualMono && result.mode === 'song_accompaniment' && !result.separated && !document.getElementById('chkAudioHiAcc')?.checked;
+      STATE.hiAccSuggested = suggest;
+      setHiAccHint(suggest);
+    }
+
+    // 左右声道 Pearson 相关系数 (按步长抽样；近乎无声时返回 0)
+    function aeStereoCorrelation(L, R) {
+      const n = Math.min(L.length, R.length), step = Math.max(1, Math.floor(n / 2000000));
+      let sl = 0, sr = 0, sll = 0, srr = 0, slr = 0, c = 0;
+      for (let i = 0; i < n; i += step) { const a = L[i], b = R[i]; sl += a; sr += b; sll += a * a; srr += b * b; slr += a * b; c++; }
+      if (!c) return 0;
+      const vl = sll / c - (sl / c) ** 2, vr = srr / c - (sr / c) ** 2;
+      if (vl < 1e-10 || vr < 1e-10) return 0;
+      return (slr / c - (sl / c) * (sr / c)) / Math.sqrt(vl * vr);
+    }
+    function setHiAccHint(show) {
+      const el = document.getElementById('hiAccHint');
+      if (el) el.classList.toggle('hidden', !show);
+    }
+    function dismissHiAccHint() { STATE.hiAccSuggested = false; setHiAccHint(false); }
+    function acceptHiAccHint() {
+      setHiAccHint(false);
+      const chk = document.getElementById('chkAudioHiAcc');
+      if (chk && !chk.checked) { chk.checked = true; onHiAccToggle(); }
+    }
+
+    // 高精度模式：下载/缓存模型 → 分离人声。失败或取消时返回 null (自动改用标准算法)
+    async function runHiAccSeparation(stereo, mono, sampleRate, runId, statusEl) {
+      const bar = document.getElementById('hiAccStatus');
+      const txt = document.getElementById('hiAccStatusText');
+      // 本次识别自己的取消令牌；取消按钮只作用于 AE_ML.active，过时的识别不会清掉新识别的令牌
+      if (AE_ML.active) AE_ML.active.cancel('superseded');
+      const token = aeMlNewToken(runId);
+      AE_ML.active = token;
+      const isMine = () => AE_ML.active === token;
+      const setTxt = (t) => {
+        if (!isMine() || token.cancelled) return;
+        if (txt) txt.textContent = t;
+        if (statusEl) statusEl.textContent = t;
+      };
+      if (txt) txt.textContent = '准备中…';
+      if (bar) bar.classList.remove('hidden');
+      // 等上一次分离 (若有) 在分块边界退出后再使用模型
+      const prev = AE_ML.busy;
+      let release;
+      AE_ML.busy = new Promise(r => { release = r; });
+      const t0 = Date.now();
+      try {
+        await prev;
+        token.check();
+        const run = await aeMlEnsureSessions(token, setTxt);
+        token.check();
+        const L = stereo ? stereo.left : mono, R = stereo ? stereo.right : null;
+        const res = await aeSeparateVocalsSpleeter(L, R, sampleRate, run, token, async (f) => {
+          setTxt(`AI 人声分离中 ${Math.round(f * 100)}%…`);
+          await new Promise(r => setTimeout(r, 0)); // 让出主线程，取消按钮才能响应
+        });
+        token.check();
+        console.info(`[高精度模式] 人声分离 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+        return res;
+      } catch (e) {
+        const aborted = token.cancelled || (e && e.name === 'AbortError');
+        if (aborted) {
+          if (token.reason === 'user' && runId === STATE.analysisRunId) showToast('已取消高精度模式，本次改用标准算法', 'info');
+        } else if (runId === STATE.analysisRunId) {
+          console.warn(e); showToast('高精度模式不可用（' + (e && e.message || e) + '），已改用标准算法', 'warning');
+        }
+        return null;
+      } finally {
+        release();
+        if (isMine()) { AE_ML.active = null; aeMlHideStatus(); }
+      }
+    }
+    function cancelHiAcc() {
+      if (!AE_ML.active) return;
+      aeMlCancelActive('user');
+      const statusEl = document.getElementById('engineStatusIndicator');
+      if (statusEl) statusEl.textContent = '已取消 AI 人声分离，改用标准算法…';
+    }
+    function onHiAccToggle() {
+      const on = document.getElementById('chkAudioHiAcc')?.checked;
+      if (on) { setHiAccHint(false); showToast(`高精度模式：带伴奏歌曲会先用 AI 模型分离人声（首次需下载约 ${AE_ML.approxMB}MB，之后从缓存读取）`, 'info'); }
+      if (STATE.currentAudioBuffer) runAudioTranscription();
     }
 
     function stopExtractedMonoPreview() {
@@ -4668,14 +5274,14 @@
             const b = rawHoles[j];
             const gapY = b.y0 - a.y1 - 1;
             const ov = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1;
-            if (gapY >= 1 && gapY <= t + 2 && ov >= Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.5) {
+            if (gapY >= 1 && gapY <= t + 2 && ov >= Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.25) { // v2.2：粗边斜置符头被谱线切开后上下两半斜向错开，重叠 ≥25% 即合并
               const midY = (a.y1 + b.y0) / 2, midX = (Math.max(a.x0, b.x0) + Math.min(a.x1, b.x1)) / 2;
               let onLine = false;
               for (let kk = 0; kk < 5; kk++) if (Math.abs(st.lineY(kk, midX) - midY) <= t + 1) onLine = true;
               for (let ls = -2; ls >= -8 && !onLine; ls -= 2) if (Math.abs(st.lineY(4, midX) - ls * s / 2 - midY) <= t + 1) onLine = true;
               for (let ls = 10; ls <= 16 && !onLine; ls += 2) if (Math.abs(st.lineY(4, midX) - ls * s / 2 - midY) <= t + 1) onLine = true;
               if (onLine) {
-                a = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: a.y0, y1: b.y1, area: a.area + b.area + gapY * ov };
+                a = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: a.y0, y1: b.y1, area: a.area + b.area + gapY * ov, split: true };
                 usedH[j] = 1;
               }
             }
@@ -4688,7 +5294,7 @@
           const wholeLike = hw >= s * 0.55 && hh >= s * 0.6 && hh <= s * 0.95; // v6：全音符内腔是斜置的高椭圆
           if (hw < s * 0.45 || hw > s * 1.3 || hh < s * 0.22 || (hh > s * 0.8 && !wholeLike) || (hw < hh * 1.15 && !wholeLike)) continue; // 符头内腔扁宽；♯ 中心小方洞被排除
           const ratio = hl.area / (hw * hh);
-          if (ratio < 0.45 || ratio > 0.9) continue; // 椭圆内腔 ≈ π/4；谱线与符干围成的矩形空隙 ≈ 1
+          if (ratio < (hl.split ? 0.3 : 0.45) || ratio > 0.9) continue; // 椭圆内腔 ≈ π/4；谱线与符干围成的矩形空隙 ≈ 1；被谱线切开的斜置内腔填充率更低 (v2.2)
           const pad = Math.max(2, Math.round(s * 0.3));
           const cyH = Math.round((hl.y0 + hl.y1) / 2), cxH = Math.round((hl.x0 + hl.x1) / 2);
           let k;
@@ -5782,7 +6388,8 @@
           if (deltaSteps !== 0) {
             const newStep = initialStep + deltaSteps;
             const clefMode = document.querySelector('input[name="clefType"]:checked').value;
-            const isTreble = clefMode === 'treble' ? true : (clefMode === 'bass' ? false : (note.sysIdx % 2 === 0));
+            const sysClef = (STATE.omrData.systems[note.sysIdx] || {}).clef;
+            const isTreble = clefMode === 'treble' ? true : (clefMode === 'bass' ? false : ((clefMode === 'auto' && sysClef) ? sysClef !== 'bass' : (note.sysIdx % 2 === 0)));
             const bottomDiatonic = isTreble ? 2 : 4;
             const baseOct = isTreble ? 4 : 2;
             const diatonicSemitones = [0, 2, 4, 5, 7, 9, 11];
@@ -5911,7 +6518,7 @@
           const step = Math.round((bottomLineY - cy) / (d / 2));
           
           const clefMode = document.querySelector('input[name="clefType"]:checked').value;
-          const isTreble = clefMode === 'treble' ? true : (clefMode === 'bass' ? false : (sIdx % 2 === 0));
+          const isTreble = clefMode === 'treble' ? true : (clefMode === 'bass' ? false : ((clefMode === 'auto' && sys.clef) ? sys.clef !== 'bass' : (sIdx % 2 === 0)));
           const bottomDiatonic = isTreble ? 2 : 4;
           const baseOct = isTreble ? 4 : 2;
           const diatonicSemitones = [0, 2, 4, 5, 7, 9, 11];
