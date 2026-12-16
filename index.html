@@ -4208,8 +4208,14 @@
           if (hasStem) {
             let up = 0, dn = 0;
             const sx = stem.x;
-            for (let y = hd.y0 - 1; y >= 0 && soft[y * w + sx]; y--) up++;
-            for (let y = hd.y1 + 1; y < h && soft[y * w + sx]; y++) dn++;
+            // v6：用主二值图 (宽松图在照片暗角处噪点连成竖线)，取符干列 ±1 中最长者
+            for (const xx of [sx - 1, sx, sx + 1]) {
+              if (xx < 0 || xx >= w) continue;
+              let u = 0, d2 = 0;
+              for (let y = hd.y0 - 1; y >= 0 && binary[y * w + xx]; y--) u++;
+              for (let y = hd.y1 + 1; y < h && binary[y * w + xx]; y++) d2++;
+              up = Math.max(up, u); dn = Math.max(dn, d2);
+            }
             if (up >= s * 0.7 && dn >= s * 0.7) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'bothway' }); continue; }
           }
           // 空心符头的符干方向须合乎记谱规范 (上行在右、下行在左)；♭ 的圆腹是“左侧上行”，据此排除
