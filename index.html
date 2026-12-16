@@ -3178,6 +3178,7 @@
       }
       // 3) 5 线成组
       const staves = [];
+      const groupLines = (lines, spacingEst, strict) => {
       const used = new Uint8Array(lines.length);
       for (let i = 0; i < lines.length; i++) {
         if (used[i]) continue;
@@ -3188,6 +3189,7 @@
           for (const div of [1, 2]) {
             const s = sp / div;
             if (s < spacingEst * 0.6 || s > spacingEst * 1.6) continue;
+            if (strict && Math.abs(s - spacingEst) > spacingEst * 0.12) continue;
             const grp = [i];
             let virtual = 0, ok = true;
             for (let k = 1; k < 5; k++) {
@@ -3198,7 +3200,7 @@
                 if (dd <= bd && !used[q]) { bd = dd; found = q; }
               }
               if (found >= 0) grp.push(found);
-              else if (virtual === 0) { grp.push(-1 - k); virtual++; }
+              else if (virtual === 0 && !strict) { grp.push(-1 - k); virtual++; }
               else { ok = false; break; }
             }
             if (!ok) continue;
@@ -3219,6 +3221,33 @@
           best.grp.forEach(g => { if (g >= 0) used[g] = 1; });
           staves.push({ lines: best.ys.map(v => Math.round(v)), linesF: best.ys, spacing: best.s, virtualLines: best.virtual });
         }
+      }
+      };
+      groupLines(lines, spacingEst, false);
+      // v6：短谱表 (如末行只有两小节) 的长游程总量远小于整行谱表，会被 0.35×峰值 阈值漏掉。
+      // 第二遍：在已检出谱表之外，找“单段连续长游程 ≥ 8 个线距”的行，按已知线距严格 5 线成组
+      if (staves.length) {
+        const sp = staves.map(st => st.spacing).sort((a, b) => a - b)[Math.floor(staves.length / 2)];
+        const minLen = Math.round(sp * 8);
+        const taken = (y) => staves.some(st => y >= st.lines[0] - sp * 1.2 && y <= st.lines[4] + sp * 1.2);
+        const lines2 = [];
+        for (let y = 0; y < h; y++) {
+          if (taken(y)) continue;
+          const row = y * w;
+          let run = 0, best = 0;
+          for (let x = 0; x <= w; x++) {
+            if (x < w && binary[row + x]) run++;
+            else { if (run > best) best = run; run = 0; }
+          }
+          if (best < minLen) continue;
+          const last = lines2[lines2.length - 1];
+          if (last && y - last.y1 <= 1) { last.y1 = y; last.sum += y * best; last.wsum += best; last.strength = Math.max(last.strength, best); }
+          else lines2.push({ y0: y, y1: y, sum: y * best, wsum: best, strength: best });
+        }
+        const cand = lines2.map(l => ({ y: l.sum / l.wsum, thick: l.y1 - l.y0 + 1, strength: l.strength })).filter(l => l.thick <= Math.max(3, t * 3));
+        const before = staves.length;
+        groupLines(cand, sp, true);
+        if (staves.length > before) staves.sort((a, b) => a.lines[0] - b.lines[0]);
       }
       return { staves, t, spacingEst };
     }
@@ -3386,6 +3415,334 @@
       return 0;
     }
 
+    // ===== v6：数字 / 拍号识别辅助 =====
+    // 区域内墨迹外框
+    function omrInkBox(nb, w, x0, x1, y0, y1) {
+      let bx0 = Infinity, bx1 = -1, by0 = Infinity, by1 = -1, area = 0;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (nb[y * w + x]) {
+        area++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      }
+      if (bx1 < 0) return null;
+      return { x0: bx0, x1: bx1, y0: by0, y1: by1, w: bx1 - bx0 + 1, h: by1 - by0 + 1, area };
+    }
+
+    // 去谱线会擦掉恰好压在谱线上的数字笔画 (如 3 的顶弧、8 的底弧)：
+    // 在 [x0..x1]×[y0..y1] 内取去线图，并恢复“被擦掉且上下紧邻处有墨迹”的谱线像素。
+    // 返回局部掩膜 { m, w, h, ox, oy } (只含该区域)
+    function omrRestoredMask(binary, nb, w, x0, x1, y0, y1, edgeRows, maxGap) {
+      const W = x1 - x0 + 1, H = y1 - y0 + 1;
+      const m = new Uint8Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m[y * W + x] = nb[(y0 + y) * w + x0 + x];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const gi = (y0 + y) * w + x0 + x;
+        if (!binary[gi] || nb[gi]) continue;
+        // 沿竖直方向越过被擦的谱线段，看两端是否紧邻 nb 墨迹
+        let ya = y0 + y, yb = y0 + y;
+        while (ya > 0 && binary[(ya - 1) * w + x0 + x] && !nb[(ya - 1) * w + x0 + x]) ya--;
+        while (binary[(yb + 1) * w + x0 + x] && !nb[(yb + 1) * w + x0 + x]) yb++;
+        const above = ya - 1 >= y0 && nb[(ya - 1) * w + x0 + x], below = yb + 1 <= y1 && nb[(yb + 1) * w + x0 + x];
+        if (above || below) m[y * W + x] = 1;
+      }
+      // 数字上下边缘恰好压线 (如 3 的细顶弧)：边缘谱线上夹在两段笔画之间的被擦像素整段恢复
+      for (const ey of (edgeRows || [])) {
+        for (let y = Math.round(ey) - 2; y <= Math.round(ey) + 2; y++) {
+          if (y < y0 || y > y1) continue;
+          let lastInk = -1;
+          for (let x = x0; x <= x1; x++) {
+            const gi = y * w + x;
+            if (!binary[gi]) { lastInk = -1; continue; }
+            if (nb[gi]) {
+              if (lastInk >= 0 && x - lastInk > 1 && x - lastInk <= (maxGap || 1e9)) for (let xx = lastInk + 1; xx < x; xx++) m[(y - y0) * W + xx - x0] = 1;
+              lastInk = x;
+            }
+          }
+        }
+      }
+      return { m, w: W, h: H, ox: x0, oy: y0 };
+    }
+
+    // 外框内的“洞”(不与外框边界相连的白色连通域)，坐标归一化到 0..1
+    function omrHoles(nb, w, b) {
+      const W = b.w, H = b.h;
+      const lab = new Int32Array(W * H).fill(-1);
+      const holes = [];
+      const qx = new Int32Array(W * H), qy = new Int32Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (lab[y * W + x] >= 0 || nb[(b.y0 + y) * w + b.x0 + x]) continue;
+        let head = 0, tail = 0, border = false, area = 0, sx = 0, sy = 0, minY = H, maxY = 0;
+        qx[tail] = x; qy[tail] = y; tail++; lab[y * W + x] = 1;
+        while (head < tail) {
+          const cx = qx[head], cy = qy[head]; head++;
+          area++; sx += cx; sy += cy; if (cy < minY) minY = cy; if (cy > maxY) maxY = cy;
+          if (cx === 0 || cy === 0 || cx === W - 1 || cy === H - 1) border = true;
+          const nbrs = [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
+          for (const [nx, ny] of nbrs) {
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            if (lab[ny * W + nx] >= 0 || nb[(b.y0 + ny) * w + b.x0 + nx]) continue;
+            lab[ny * W + nx] = 1; qx[tail] = nx; qy[tail] = ny; tail++;
+          }
+        }
+        if (!border && area >= Math.max(3, W * H * 0.012)) holes.push({ area, cx: (sx / area + 0.5) / W, cy: (sy / area + 0.5) / H, y0: minY / H, y1: (maxY + 1) / H });
+      }
+      return holes;
+    }
+
+    // 数字特征：外框内 6×8 网格墨迹占比 + 宽高比 + 洞数 (与 tools/omr_build_digit_templates.js 生成的模板一致)
+    function omrDigitFeatures(m, W, b) {
+      const GX = 6, GY = 8;
+      const f = new Array(GX * GY).fill(0), cnt = new Array(GX * GY).fill(0);
+      for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) {
+        const gx = Math.min(GX - 1, Math.floor((x - b.x0) * GX / b.w)), gy = Math.min(GY - 1, Math.floor((y - b.y0) * GY / b.h));
+        cnt[gy * GX + gx]++;
+        if (m[y * W + x]) f[gy * GX + gx]++;
+      }
+      for (let i = 0; i < f.length; i++) f[i] = cnt[i] ? f[i] / cnt[i] : 0;
+      const holes = omrHoles(m, W, b).length;
+      return { grid: f, aspect: b.w / b.h, holes: Math.min(2, holes) };
+    }
+
+    // 模板：Verovio 以 Leipzig / Bravura / Leland / Gootville / Petaluma 五种乐谱字体渲染拍号，
+    // 经本识别流程 (去谱线 + 压线笔画恢复) 提取特征后取平均。格式 "数字:48位十六进制网格:宽高比:洞数"
+    // <omr-digit-templates>
+    const OMR_DIGIT_TEMPLATES = [
+      '1:08ffc21effc09fffc0c7ffc045ffc005ffc005ffc007ffe7:0.54:0',
+      '1:02fffb1dfffbaadffb90bffb10bffb00bffb00dffc0affff:0.44:0',
+      '1:0affa01effa08effa0e6ffa035ffa005ffa005ffa009fff9:0.56:0',
+      '1:06ff201eff2099ff20a3ff2023ff2003ff2003ff2004ffc9:0.67:0',
+      '2:594ae2dd25fcdf56ff6d3cfb12aa422cd6279ffffac6bff4:0.83:1',
+      '2:3dbec1af35f95a25fa003cf502dc512da512bfffedc57ff4:0.77:0',
+      '2:3cade2bc13fbcf63fd5a39f802ac513cb518ceffedc5bff8:0.80:1',
+      '2:1dbee2af37fccf77fd284ef706c8495f714dd6eef7e48fc0:0.73:1',
+      '3:2dbeb0de46f8cf67f9032ed2012df8cf35ffff47fdafaee3:0.77:0',
+      '3:3ebed1df26fc9a15fc001eb2000df87905feef26fc6eaec1:0.69:0',
+      '3:2ebee1bf36fbbf44fc023cf4003df7be33feef43fc6fbdd1:0.75:0',
+      '3:4edfb0ec0afaee06fc227fe4003cf8dc06fffd08fc7dbfd1:0.70:0',
+      '4:04ff2007f9400be8c03f7ec0984fc0bbcfea004fc0008fc0:0.86:0',
+      '4:01ffd002ff6006f7d21c8cf2591df2c99ffa111ef3006ff8:0.74:0',
+      '4:04ff4007fa210bd3d13f3df2a52ff3babffa002ff2016ff5:0.79:0',
+      '4:08ff400afd100df6403fae809a8f80edefeb117f8005bfc5:0.86:0',
+      '5:8ffff28fffb0912200b99fd4481afedf86ffef68fc8fafe2:0.75:0',
+      '5:8fedfaaeffb3812100b9bfa3312afc8905feff18f98fafa0:0.68:0',
+      '5:8fffd08ffe60801100898fb32308fd9f52ffdf45fa4f9ec0:0.73:0',
+      '5:effff3bfff80b24400bfcfe5a737ffef34ffff27f96dbfa0:0.70:1',
+      '6:08caf25f5af7bf26b2ef2782ff67fbcf44ff7f44fc1dcbf3:0.81:0',
+      '6:04dbc24f64f9df12b6ff4162ff71fbdf60ef6f60fc08dad2:0.78:0',
+      '6:08ede16f48f9df07f6fe1352ff54fcef10ff8f21fc0cdbe2:0.75:0',
+      '6:04fdc03f93f8af24f9df56c3ff75fccf20fe6f63fa09edc1:0.78:1',
+      '7:6efb4dffffceb1bff83004e3000ec000af7005ff4009ff10:0.83:1',
+      '7:fffd5ae8fffb4023b60019e0009f7003ff1009fc000bfc00:0.76:1',
+      '7:fffe4dfbfffd703bc80004d1002f8001df1008fc000bfc00:0.81:1',
+      '7:ddf84fffff9de49bea8002f4100ac1003f8000df6007ff60:0.71:1',
+      '8:6c45d3c80069cf93a78ffff46cbffec105ffc100eb6735f2:0.80:1',
+      '8:1dcda18f11e69fc3d88ffff6c7affce006ffa701f91a7990:0.81:2',
+      '8:3e89e4bc007bcfa3b85fffe48c8efbe402dfc800c93e77a0:0.76:2',
+      '8:2dddc1ad00a9cf719a7ffff5a97efbf201cfb923cb1deed1:0.77:2',
+      '9:3fbc90bf27f5ff05fcbf59ff3b89ff2935fb9f87f45f8d80:0.81:1',
+      '9:1dbe30bd09f3eb08facd1aff4a38ff5705fcbf18f45d7f50:0.79:0',
+      '9:1edeb0cf16f8fe04fedf35ff3873ff5b31fcbf85f53fbe90:0.75:0',
+      '9:0aee609f28f4fd06fbcf38fe4c89fe9f15f9af18f33edf50:0.78:1'
+    ];
+    // </omr-digit-templates>
+    let OMR_DIGIT_TEMPLATES_PARSED = null;
+    function omrMatchDigit(feat) {
+      if (!OMR_DIGIT_TEMPLATES_PARSED) {
+        OMR_DIGIT_TEMPLATES_PARSED = OMR_DIGIT_TEMPLATES.map(t => {
+          const [d, hex, asp, holes] = t.split(':');
+          return { d, grid: Array.from(hex).map(ch => parseInt(ch, 16) / 15), aspect: +asp, holes: +holes };
+        });
+      }
+      let best = null, second = null;
+      for (const t of OMR_DIGIT_TEMPLATES_PARSED) {
+        let dist = 0;
+        for (let i = 0; i < t.grid.length; i++) { const e = feat.grid[i] - t.grid[i]; dist += e * e; }
+        dist += 4 * (feat.aspect - t.aspect) * (feat.aspect - t.aspect) + 0.6 * Math.abs(feat.holes - t.holes);
+        if (!best || dist < best.dist) { if (best && best.d !== t.d) second = best; best = { d: t.d, dist }; }
+        else if (t.d !== best.d && (!second || dist < second.dist)) second = { d: t.d, dist };
+      }
+      if (!best) return null;
+      return { digit: best.d, dist: best.dist, margin: second ? second.dist - best.dist : 99 };
+    }
+
+    // 休止符模板 (四分 q / 八分 e / 十六分 s / 三十二分 t)：同样由五种乐谱字体经本流程提取。格式 "类别:网格:宽高比:高度/线距"
+    // <omr-rest-templates>
+    const OMR_REST_TEMPLATES = [
+      'e:afc16ceffff91769f1000bc0002f6000af0003fb0004f900:0.56:1.79',
+      'e:9fd217eff9c93ab9f20006e0000760000c10003a00004500:0.59:1.79',
+      'e:9e9019bfc6d70231d10005c0000b40002c0000870000a500:0.61:1.81',
+      'e:9eb03cdff8e71674b10005c0000840000c00005700007500:0.60:1.88',
+      'q:3c600005fe4007ffd17ffe1015ec007cefb3efe33617b200:0.36:2.99',
+      'q:1ba61003fffc07ffd36fff40148e90adfb86df800017b300:0.31:2.92',
+      'q:05930000afe304efa27ff70016ca007bacb2ee215c187100:0.38:2.95',
+      'q:29500000dc603cfff4cffe4028e7009effa3bf912525c200:0.32:2.90',
+      's:09fb7a0287e61305c1efad6046bf1000d70006d0000c7000:0.48:2.76',
+      's:09fc2805cdc71200a2df93907cad30001c0000740000a000:0.50:2.65',
+      's:1de3390465c53511b1df7a40146c0000940002a000075000:0.47:2.74',
+      's:09e83c05a9a62300a1df7870366a1000090000740000a000:0.48:2.86'
+    ];
+    // </omr-rest-templates>
+    let OMR_REST_TEMPLATES_PARSED = null;
+    function omrMatchRest(feat) {
+      if (!OMR_REST_TEMPLATES_PARSED) {
+        OMR_REST_TEMPLATES_PARSED = OMR_REST_TEMPLATES.map(t => {
+          const [d, hex, asp, hs] = t.split(':');
+          return { d, grid: Array.from(hex).map(ch => parseInt(ch, 16) / 15), aspect: +asp, hs: +hs };
+        });
+      }
+      let best = null;
+      for (const t of OMR_REST_TEMPLATES_PARSED) {
+        let dist = 0;
+        for (let i = 0; i < t.grid.length; i++) { const e = feat.grid[i] - t.grid[i]; dist += e * e; }
+        dist += 4 * (feat.aspect - t.aspect) * (feat.aspect - t.aspect) + 2.5 * (feat.hs - t.hs) * (feat.hs - t.hs);
+        if (!best || dist < best.dist) best = { d: t.d, dist };
+      }
+      return best;
+    }
+
+    // 拍号检测：c 为调号之后的第一个候选组件。返回 { num, den, x1 } 或 null
+    function omrDetectTimeSig(binary, nb, w, st, comps, c, s) {
+      // 与 c 横向重叠的组件合并为一个外框 (上下两个数字常被中线连接或断开)
+      let U = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 };
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const o of comps) {
+          if (o.x0 > U.x1 + 1 || o.x1 < U.x0 - 1) continue;
+          const ov = Math.min(U.x1, o.x1) - Math.max(U.x0, o.x0) + 1;
+          if (ov < Math.min(U.x1 - U.x0 + 1, o.w) * 0.4) continue;
+          if (o.y1 < st.lines[0] - s || o.y0 > st.lines[4] + s) continue;
+          if (o.x0 < U.x0 || o.x1 > U.x1 || o.y0 < U.y0 || o.y1 > U.y1) {
+            U = { x0: Math.min(U.x0, o.x0), x1: Math.max(U.x1, o.x1), y0: Math.min(U.y0, o.y0), y1: Math.max(U.y1, o.y1) };
+            grew = true;
+          }
+        }
+      }
+      const cx = (U.x0 + U.x1) / 2;
+      const L = (k) => st.lineY(k, cx);
+      const Uw = U.x1 - U.x0 + 1, Uh = U.y1 - U.y0 + 1;
+      if (Uw < s * 0.75 || Uw > s * 3.4) return null;
+      // —— 数字型拍号：上数字占第 1~3 线，下数字占第 3~5 线 ——
+      if (U.y0 <= L(0) + s * 0.45 && U.y1 >= L(4) - s * 0.45 && Uh <= s * 5) {
+        const topWin = { x0: U.x0, x1: U.x1, y0: Math.round(L(0) - s * 0.45), y1: Math.round(L(2)) - 1 };
+        const botWin = { x0: U.x0, x1: U.x1, y0: Math.round(L(2)) + 1, y1: Math.round(L(4) + s * 0.45) };
+        const top = omrInkBox(nb, w, topWin.x0, topWin.x1, topWin.y0, topWin.y1);
+        const bot = omrInkBox(nb, w, botWin.x0, botWin.x1, botWin.y0, botWin.y1);
+        if (top && bot && top.h >= s * 1.2 && bot.h >= s * 1.2 && top.w >= s * 0.4 && bot.w >= s * 0.4) {
+          const readNum = (b0, edges, edgeSide) => {
+            // 用恢复谱线笔画后的局部掩膜识别
+            const R = omrRestoredMask(binary, nb, w, b0.x0, b0.x1, b0.y0, b0.y1, edges, Math.round(s * 0.6));
+            // 去掉从相邻数字渗入窗口边缘的扁碎块 (如上方 2 的底横压在中线上)
+            {
+              const seen = new Uint8Array(R.w * R.h);
+              for (let i0 = 0; i0 < R.w * R.h; i0++) {
+                if (!R.m[i0] || seen[i0]) continue;
+                const stack = [i0], pix = [];
+                seen[i0] = 1;
+                let minY = R.h, maxY = 0;
+                while (stack.length) {
+                  const i = stack.pop(); pix.push(i);
+                  const y = (i / R.w) | 0, x = i - y * R.w;
+                  if (y < minY) minY = y; if (y > maxY) maxY = y;
+                  if (x > 0 && R.m[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack.push(i - 1); }
+                  if (x < R.w - 1 && R.m[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack.push(i + 1); }
+                  if (y > 0 && R.m[i - R.w] && !seen[i - R.w]) { seen[i - R.w] = 1; stack.push(i - R.w); }
+                  if (y < R.h - 1 && R.m[i + R.w] && !seen[i + R.w]) { seen[i + R.w] = 1; stack.push(i + R.w); }
+                }
+                const touches = minY <= 1 || maxY >= R.h - 2;
+                if ((touches && maxY - minY + 1 <= s * 0.35) || pix.length < 4) for (const i of pix) R.m[i] = 0;
+              }
+            }
+            // 与另一数字相邻的窗口边缘 (上数字的底边 / 下数字的顶边)：边缘几行中超出主体横向范围的墨迹是邻居渗入，裁掉
+            {
+              const bb = omrInkBox(R.m, R.w, 0, R.w - 1, 0, R.h - 1);
+              if (bb && bb.h > 10) {
+                const rowsEdge = [], rowsRef = [];
+                for (let k = 0; k < 3; k++) rowsEdge.push(edgeSide === 'top' ? bb.y0 + k : bb.y1 - k);
+                for (let k = 3; k < 9; k++) rowsRef.push(edgeSide === 'top' ? bb.y0 + k : bb.y1 - k);
+                let rx0 = Infinity, rx1 = -1;
+                for (const y of rowsRef) for (let x = 0; x < R.w; x++) if (R.m[y * R.w + x]) { if (x < rx0) rx0 = x; if (x > rx1) rx1 = x; }
+                if (rx1 >= 0) for (const y of rowsEdge) for (let x = 0; x < R.w; x++) if (x < rx0 - 1 || x > rx1 + 1) R.m[y * R.w + x] = 0;
+              }
+            }
+            const b = omrInkBox(R.m, R.w, 0, R.w - 1, 0, R.h - 1);
+            if (!b) return null;
+            const nbL = R.m, wL = R.w;
+            // 按空白列拆分多位数 (如 12)
+            const cols = [];
+            for (let x = b.x0; x <= b.x1; x++) { let any = 0; for (let y = b.y0; y <= b.y1; y++) if (nbL[y * wL + x]) { any = 1; break; } cols.push(any); }
+            const parts = [];
+            let a = -1;
+            for (let i = 0; i <= cols.length; i++) {
+              if (i < cols.length && cols[i]) { if (a < 0) a = i; }
+              else if (a >= 0) { if (i - a >= 2) parts.push([b.x0 + a, b.x0 + i - 1]); a = -1; }
+            }
+            // 两位数粘连 (12 的 1 与 2 相接)：过宽的块在墨迹最少的列处一分为二
+            for (let i = 0; i < parts.length; i++) {
+              const [pa, pb] = parts[i];
+              if ((pb - pa + 1) > (b.y1 - b.y0 + 1) * 1.15) {
+                let cut = -1, mn = Infinity;
+                for (let x = pa + Math.round((pb - pa) * 0.25); x <= pa + Math.round((pb - pa) * 0.6); x++) {
+                  let c = 0; for (let y = b.y0; y <= b.y1; y++) if (nbL[y * wL + x]) c++;
+                  if (c < mn) { mn = c; cut = x; }
+                }
+                if (cut > pa) { parts.splice(i, 1, [pa, cut - 1], [cut + 1, pb]); i++; }
+              }
+            }
+            let txt = '';
+            for (const [pa, pb] of parts) {
+              const box = omrInkBox(nbL, wL, pa, pb, b.y0, b.y1);
+              if (!box) return null;
+              const feat = omrDigitFeatures(nbL, wL, box);
+              const md = omrMatchDigit(feat);
+              if (!md || md.dist > 2.2) return null; // 不像任何数字 (例如音符+符干) → 不是拍号
+              txt += md.digit;
+            }
+            return txt ? parseInt(txt, 10) : null;
+          };
+          let num = readNum(topWin, [L(0), L(2)], 'bottom'), den = readNum(botWin, [L(2), L(4)], 'top');
+          if (![2, 4, 8, 16].includes(den)) den = (den === 3 || den === 6 || den === 9) ? 8 : (den === 1 ? 4 : den);
+          if (num && den && [2, 4, 8, 16].includes(den) && num >= 1 && num <= 16) return { num, den, x1: U.x1, x0: U.x0 };
+          return null;
+        }
+      }
+      // —— C (4/4) 与 ¢ (2/2)：去线后常碎成 2~3 块，先把横向紧邻的碎块并起来 ——
+      {
+        let V = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 };
+        const near = comps.filter(o => o.x0 >= c.x0 && o.y1 >= L(0) - s * 1.6 && o.y0 <= L(4) + s * 1.6).sort((p, q) => p.x0 - q.x0);
+        for (const o of near) {
+          if (o.x0 > V.x1 + Math.max(2, s * 0.35)) break;
+          if (o.x1 - c.x0 > s * 2.4) break;
+          V = { x0: Math.min(V.x0, o.x0), x1: Math.max(V.x1, o.x1), y0: Math.min(V.y0, o.y0), y1: Math.max(V.y1, o.y1) };
+        }
+        const Vw = V.x1 - V.x0 + 1;
+        if (Vw >= s * 1.0 && Vw <= s * 2.4) {
+          const R = omrRestoredMask(binary, nb, w, V.x0, V.x1, Math.round(L(0) - s * 1.6), Math.round(L(4) + s * 1.6), [L(1), L(3)], Math.round(s * 0.6));
+          const bx = omrInkBox(R.m, R.w, 0, R.w - 1, 0, R.h - 1);
+          if (bx) {
+            const bcy = R.oy + (bx.y0 + bx.y1) / 2;
+            const midY = Math.round(L(2)) - R.oy;
+            const inkAt = (fx) => { const x = Math.round(bx.x0 + fx * (bx.w - 1)); for (let y = midY - Math.round(s * 0.25); y <= midY + Math.round(s * 0.25); y++) if (y >= 0 && y < R.h && R.m[y * R.w + x]) return true; return false; };
+            const rowSpan = (fy0, fy1) => { let a0 = Infinity, a1 = -1; for (let y = Math.round(bx.y0 + fy0 * bx.h); y <= Math.round(bx.y0 + fy1 * bx.h) && y <= bx.y1; y++) for (let x = bx.x0; x <= bx.x1; x++) if (R.m[y * R.w + x]) { if (x < a0) a0 = x; if (x > a1) a1 = x; } return a1 < 0 ? 0 : (a1 - a0 + 1) / bx.w; };
+            const leftInk = inkAt(0.05) || inkAt(0.12) || inkAt(0.2);
+            const arcs = rowSpan(0, 0.2) >= 0.45 && rowSpan(0.8, 1) >= 0.45;
+            if (Math.abs(bcy - L(2)) <= s * 0.5 && bx.w >= s * 1.2 && bx.h >= s * 1.6 && bx.h <= s * 2.8 && leftInk && arcs && !inkAt(0.42) && !inkAt(0.5))
+              return { num: 4, den: 4, x1: V.x1, x0: V.x0, symbol: 'C' };
+            if (bx.h > s * 2.3 && bx.h <= s * 4.4 && Math.abs(bcy - L(2)) <= s * 0.6 && leftInk) {
+              // ¢：中部有一条贯穿上下的竖线
+              let stroke = false;
+              for (let fx = 0.3; fx <= 0.7 && !stroke; fx += 0.05) {
+                const x = Math.round(bx.x0 + fx * (bx.w - 1));
+                let run = 0, best = 0;
+                for (let y = bx.y0; y <= bx.y1; y++) { if (R.m[y * R.w + x]) { run++; if (run > best) best = run; } else run = 0; }
+                if (best >= bx.h * 0.85) stroke = true;
+              }
+              if (stroke && bx.w >= s * 1.3 && rowSpan(0.25, 0.4) >= 0.45 && [0.28, 0.32, 0.36, 0.4, 0.44].some(fx => !inkAt(fx)) && (inkAt(0.03) || inkAt(0.08))) return { num: 2, den: 2, x1: V.x1, x0: V.x0, symbol: 'cut' };
+            }
+          }
+        }
+      }
+      return null;
+    }
+
     function omrAnalyzeBinary(binary, w, h, opts = {}) {
       const clefMode = opts.clefMode || 'auto';
       const soft = opts.soft || binary; // 宽松二值图：细符干/加线抗锯齿后偏灰，用它做符干与符杠判断
@@ -3462,7 +3819,7 @@
         for (const c of headerRaw) {
           const last = headerComps[headerComps.length - 1];
           const vOv = last ? Math.min(last.y1, c.y1) - Math.max(last.y0, c.y0) + 1 : 0;
-          if (last && c.x0 - last.x1 <= 2 && vOv >= Math.min(last.h, c.h) * 0.6 && (Math.max(last.x1, c.x1) - last.x0 + 1) <= s * 1.3 &&
+          if (last && c.x0 - last.x1 <= Math.max(2, Math.round(s * 0.25)) && vOv >= Math.min(last.h, c.h) * 0.6 && (Math.max(last.x1, c.x1) - last.x0 + 1) <= s * 1.3 &&
               (last.w <= s * 0.6 || c.w <= s * 0.6)) {
             last.x1 = Math.max(last.x1, c.x1); last.y0 = Math.min(last.y0, c.y0); last.y1 = Math.max(last.y1, c.y1);
             last.w = last.x1 - last.x0 + 1; last.h = last.y1 - last.y0 + 1; last.area += c.area;
@@ -3470,10 +3827,19 @@
           } else headerComps.push({ ...c });
         }
         let lastX = hx;
+        let timeSig = null;
         for (const c of headerComps) {
           if (c.w <= s * 0.7 && c.h <= s * 0.7) continue; // 点 / 噪点
+          if (timeSigEnd && c.x1 <= timeSigEnd + 1) continue; // 拍号的其余碎块
           if (c.x0 - lastX > s * 2.2) break;
+          // v6：拍号 (上下两个数字 / C / ¢) 先于升降号判断——数字 4 的竖笔常被误判成 ♯
+          if (!timeSig) {
+            const ts = omrDetectTimeSig(binary, nb, w, st, headerComps, c, s);
+            if (ts) { timeSig = ts; timeSigEnd = ts.x1; lastX = ts.x1; continue; }
+          }
+          if (timeSig) break; // 拍号之后就是正文
           let kind = omrClassifyAccidental(nb, w, c, s, er);
+          if (opts.debug) (st._hdr = st._hdr || []).push({ x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, kind });
           // 调号内后续记号与第一个同形：尺寸相近即视为同类 (低清图中 ♯ 常糊成团)
           if (!kind && accs.length && !timeSigEnd && c.x0 - lastX <= s * 1.5 &&
               Math.abs(c.h - accs[0].h) <= accs[0].h * 0.25 && Math.abs(c.w - accs[0].w) <= accs[0].w * 0.35) kind = accs[0].kind;
@@ -3500,14 +3866,9 @@
             lastX = c.x1;
             continue;
           }
-          // 拍号：宽 ≥0.9S，位于谱表内部
-          if (c.w >= s * 0.9 && c.h >= s * 1.2 && c.y0 >= st.lines[0] - s * 0.6 && c.y1 <= st.lines[4] + s * 0.6 && !omrHasHeadCore(er, w, c, s)) {
-            timeSigEnd = Math.max(timeSigEnd || 0, c.x1);
-            lastX = c.x1;
-            continue;
-          }
           break;
         }
+        st.timeSig = timeSig && timeSig.num ? { num: timeSig.num, den: timeSig.den, symbol: timeSig.symbol || null } : null;
         const fifths = accs.length ? (accs[0].kind === 'sharp' ? accs.length : -accs.length) : 0;
         st.keyFifthsLocal = fifths;
         keyVotes.push(fifths);
@@ -3787,10 +4148,65 @@
           }
           n.accidental = acc;
         }
+        // ===== v6：休止符 =====
+        // 候选：正文区内、不与任何音符/符干/小节线/临时记号重叠的独立组件 (去线后断开的碎块先按竖直方向合并)
+        const rests = [];
+        {
+          const L = (k, x) => st.lineY(k, x);
+          const noteBoxes = uniq.map(n => ({ x0: n.hd.x0 - s * 0.15, x1: n.hd.x1 + s * 0.15, y0: n.hd.y0 - s * 0.15, y1: n.hd.y1 + s * 0.15 }));
+          const hitsNote = (c) => noteBoxes.some(b => c.x0 <= b.x1 && c.x1 >= b.x0 && c.y0 <= b.y1 && c.y1 >= b.y0);
+          let cands = comps.filter(c => c.x0 > st.headerEnd + 1 && c.x1 < x1 - 2 && c.y1 >= st.lines[0] - s * 0.6 && c.y0 <= st.lines[4] + s * 0.6 &&
+            c.w <= s * 1.9 && c.h <= s * 4.8 && !(c.w < s * 0.3) && !hitsNote(c) && !barlines.some(bx => Math.abs(bx - c.cx) < s * 0.3));
+          cands = cands.map(c => ({ x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, area: c.area })).sort((a, b) => a.y0 - b.y0);
+          const mergedC = [];
+          for (const c of cands) {
+            const m = mergedC.find(o => Math.min(o.x1, c.x1) - Math.max(o.x0, c.x0) + 1 >= Math.min(o.x1 - o.x0 + 1, c.x1 - c.x0 + 1) * 0.3 && c.y0 - o.y1 <= t + 3);
+            if (m) { m.x0 = Math.min(m.x0, c.x0); m.x1 = Math.max(m.x1, c.x1); m.y1 = Math.max(m.y1, c.y1); m.y0 = Math.min(m.y0, c.y0); m.area += c.area; }
+            else mergedC.push({ ...c });
+          }
+          for (const c of mergedC) {
+            const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1, cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
+            if (hitsNote(c)) continue;
+            // 全/二分休止：实心扁矩形，全休止挂在第 4 线下 (第二线)，二分休止坐在第 3 线上
+            if (cw >= s * 0.8 && cw <= s * 1.7 && ch >= s * 0.28 && ch <= s * 0.8 && c.area >= cw * ch * 0.72) {
+              const dW = Math.abs(c.y0 - L(1, cx)), dH = Math.abs(c.y1 - L(2, cx));
+              if (Math.min(dW, dH) <= s * 0.35) {
+                rests.push({ isRest: true, kind: dW <= dH ? 'whole' : 'half', duration: dW <= dH ? 4 : 2, hd: { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, cx, cy } });
+                continue;
+              }
+            }
+            const rej = (why) => { if (opts.debug) (st._restRej = st._restRej || []).push({ hd: { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 }, why }); };
+            if (ch < s * 1.2 || cw < s * 0.45 || cw > s * 1.5) { rej('size'); continue; }
+            if (Math.abs(cy - L(2, cx)) > s * 1.0) { rej('pos'); continue; } // 单声部休止符居中于谱表
+            // 排除音符前的临时记号 (♭♯♮ 紧贴右侧符头) 与几乎贯穿全高的直竖笔 (符干碎片)
+            const ccomp = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, w: cw, h: ch, cy };
+            if (omrClassifyAccidental(nb, w, ccomp, s, er) && uniq.some(n => n.hd.x0 > c.x1 - 1 && n.hd.x0 - c.x1 < s * 1.8 && Math.abs(n.hd.cy - cy) < s * 1.3)) { rej('acc'); continue; }
+            if (cw < s * 0.35) { rej('thin'); continue; }
+            const R = omrRestoredMask(binary, nb, w, c.x0, c.x1, c.y0, c.y1);
+            const box = omrInkBox(R.m, R.w, 0, R.w - 1, 0, R.h - 1);
+            if (!box) continue;
+            const feat = omrDigitFeatures(R.m, R.w, box);
+            feat.hs = box.h / s;
+            const mr = omrMatchRest(feat);
+            if (opts.debug) (st._restC = st._restC || []).push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, mr });
+            if (!mr || mr.dist > 2.0) continue;
+            const dur = { q: 1, e: 0.5, s: 0.25, t: 0.125 }[mr.d];
+            rests.push({ isRest: true, kind: mr.d, duration: dur, hd: { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, cx, cy } });
+          }
+          // 附点休止符
+          for (const r of rests) {
+            for (const c of comps) {
+              if (c.x0 > r.hd.x1 && c.x0 < r.hd.x1 + s * 0.9 && c.w <= s * 0.6 && c.h <= s * 0.6 && c.w >= 2 && c.h >= 2 &&
+                  c.cy > st.lineY(0, c.cx) && c.cy < st.lineY(4, c.cx) && c.area >= c.w * c.h * 0.5 && !hitsNote(c)) { r.duration *= 1.5; r.hasDot = true; break; }
+            }
+          }
+        }
+        st._rests = rests;
+
         sysNotes.length = 0;
         sysNotes.push(...uniq);
         debug.staves.push({ sIdx, clef, fifths, headerEnd: st.headerEnd, barlines, heads: heads.length, notes: uniq.length });
-        st._notes = uniq;
+        st._notes = uniq.concat(rests).sort((a, b) => a.hd.cx - b.hd.cx);
       });
 
       // 调号：表决 (每行谱首都会重复调号)。漏检 (读成 0) 远比误检常见，
@@ -3814,6 +4230,7 @@
         let bi = 0;
         for (const n of st._notes) {
           while (bi < st.barlines.length && st.barlines[bi] < n.hd.cx) { bi++; measureAlter = {}; }
+          if (n.isRest) { n.midi = 0; n.alter = 0; n.measure = bi; continue; }
           const base = omrSpellMidi(st.clef, n.step, 0);
           let alter = omrKeyAlter(fifths, base.letter);
           if (n.accidental) {
@@ -3826,7 +4243,13 @@
         }
       });
 
-      return { staves, nb, t, S, keyFifths, debug };
+      // v6：拍号 (通常只写在首行)：取各行读到的拍号中出现最多者
+      const tsVotes = {};
+      staves.forEach(st => { if (st.timeSig) { const k = st.timeSig.num + '/' + st.timeSig.den; tsVotes[k] = (tsVotes[k] || 0) + 1; } });
+      let timeSig = null;
+      Object.keys(tsVotes).forEach(k => { if (!timeSig || tsVotes[k] > tsVotes[timeSig]) timeSig = k; });
+
+      return { staves, nb, t, S, keyFifths, timeSig, debug };
     }
 
     // 按谱线间距自适应缩放：目标线距 ≈16px (小图放大、超大图缩小)，提高细符干/符杠的分辨率
@@ -3853,6 +4276,20 @@
       if (img.width * img.height * scale * scale > maxPixels) scale = Math.sqrt(maxPixels / (img.width * img.height));
       if (img.width * scale > 3200) scale = 3200 / img.width;
       return scale;
+    }
+
+    // v6：OMR 结果 → 简谱音符序列。只取旋律 (大谱表取高音谱表；和弦只取最高音)，休止符记 0，
+    // 携带小节线 / 反复记号 / 连音信息
+    function omrNotesToScore(list) {
+      return list.filter(n => n.inMelody !== false && !n.chordSecondary).map(n => {
+        const o = { midi: n.isRest ? 0 : n.midi, duration: n.duration, isRest: !!n.isRest };
+        if (n.confidence !== undefined) o.confidence = n.confidence;
+        if (n.barAfter) o.barAfter = true;
+        if (n.repeatStart) o.repeatStart = true;
+        if (n.repeatEnd) o.repeatEnd = true;
+        if (n.tuplet) o.tuplet = n.tuplet;
+        return o;
+      });
     }
 
     // 五线谱主图像解析处理
@@ -4004,6 +4441,17 @@
       omr.staves.forEach((st, sysIdx) => {
         const d = st.spacing;
         for (const n of st._notes) {
+          if (n.isRest) {
+            detectedNotes.push({
+              id: globalNoteId++, x: Math.round(n.hd.cx), y: Math.round(n.hd.cy), midi: 0, duration: n.duration, isRest: true,
+              step: null, sysIdx, clef: st.clef, staffIndex: sysIdx, staffPosition: null, symbolType: 'rest', restKind: n.kind,
+              confidence: 0.8, scores: { geometry: 0.8, staffPosition: 1, stemSupport: 0, headerPenalty: 0, beamPenalty: 0, clefPenalty: 0 },
+              hasDot: !!n.hasDot, accidental: null, alter: 0, measure: n.measure,
+              inMelody: st.inMelody !== false, barAfter: !!n.barAfter, repeatStart: !!n.repeatStart, repeatEnd: !!n.repeatEnd, tuplet: n.tuplet || null,
+              box: { x: Math.round(n.hd.x0), y: Math.round(n.hd.y0), w: Math.round(n.hd.x1 - n.hd.x0 + 1), h: Math.round(n.hd.y1 - n.hd.y0 + 1) }
+            });
+            continue;
+          }
           const posErr = Math.abs(n.stepF - n.step);
           const conf = Math.max(0.1, Math.min(0.99,
             0.45 + 0.25 * (n.hd.hollow ? 0.8 : Math.min(1, n.hd.fill)) + 0.3 * Math.max(0, 1 - posErr * 2.2)));
@@ -4032,6 +4480,9 @@
             accidental: n.accidental || null,
             alter: n.alter || 0,
             measure: n.measure,
+            inMelody: st.inMelody !== false && !n.chordSecondary,
+            chordSecondary: !!n.chordSecondary,
+            barAfter: !!n.barAfter, repeatStart: !!n.repeatStart, repeatEnd: !!n.repeatEnd, tuplet: n.tuplet || null,
             box: {
               x: Math.round(n.hd.cx - d * 0.6),
               y: Math.round(yOnGrid - d * 0.55),
@@ -4051,11 +4502,26 @@
         if (selectKey && Array.from(selectKey.options).some(o => o.value === omrKeyName)) selectKey.value = omrKeyName;
       }
 
+      // v6：读到拍号 → 同步到全局拍号 (下拉框缺该选项时动态添加)
+      if (omr.timeSig) {
+        STATE.timeSig = omr.timeSig;
+        const selTs = document.getElementById('selectTimeSig');
+        if (selTs) {
+          if (!Array.from(selTs.options).some(o => o.value === omr.timeSig)) {
+            const opt = document.createElement('option');
+            opt.value = omr.timeSig; opt.textContent = omr.timeSig + ' 拍';
+            selTs.appendChild(opt);
+          }
+          selTs.value = omr.timeSig;
+        }
+      }
+
       STATE.omrData = {
         img: offCanvas,
         systems: staffSystems,
         notes: detectedNotes,
         keySignature: { fifths: omr.keyFifths, key: omrKeyName },
+        timeSig: omr.timeSig || null,
         selectedNoteIndex: detectedNotes.length > 0 ? 0 : null,
         selectedNoteIndices: [],
         binary,
@@ -4097,7 +4563,7 @@
       }
 
       // 同步全局主乐谱简谱
-      STATE.notes = detectedNotes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false, confidence: n.confidence }));
+      STATE.notes = omrNotesToScore(detectedNotes);
       updateHeaderLabels();
       renderJianpuScore();
       syncRawTextFromNotes();
@@ -4150,7 +4616,7 @@
     // 确认五线谱校对完成，一键切换成简谱
     function confirmOmrAndSwitchToJianpu() {
       if (STATE.omrData && STATE.omrData.notes) {
-        STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+        STATE.notes = omrNotesToScore(STATE.omrData.notes);
       }
       updateHeaderLabels();
       renderJianpuScore();
@@ -4371,7 +4837,7 @@
               note.y = Math.round(sys.lines[4] - newStep * (d / 2));
               note.box.y = Math.round(note.y - d * 0.55);
 
-              STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+              STATE.notes = omrNotesToScore(STATE.omrData.notes);
               playOmrPreviewTone(newMidi, 0.15);
               updateOmrToolbarBadge();
               renderOmrCanvas();
@@ -4757,7 +5223,7 @@
       } else if (STATE.omrData.selectedNoteIndex === null && STATE.omrData.notes.length > 0) {
         STATE.omrData.selectedNoteIndex = 0;
       }
-      STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+      STATE.notes = omrNotesToScore(STATE.omrData.notes);
       const badgeCountEl = document.getElementById('centerOmrBadgeCount');
       if (badgeCountEl) {
         badgeCountEl.textContent = `${STATE.omrData.notes.length}音`;
@@ -4800,7 +5266,7 @@
       const note = STATE.omrData.notes[STATE.omrData.selectedNoteIndex];
       note.midi += deltaSemitones;
       playOmrPreviewTone(note.midi);
-      STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+      STATE.notes = omrNotesToScore(STATE.omrData.notes);
       updateOmrToolbarBadge();
       renderOmrCanvas();
       renderJianpuScore();
@@ -4829,7 +5295,7 @@
       note.box.y = Math.round(note.y - sys.d * 0.55);
 
       playOmrPreviewTone(note.midi);
-      STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+      STATE.notes = omrNotesToScore(STATE.omrData.notes);
       updateOmrToolbarBadge();
       renderOmrCanvas();
       renderJianpuScore();
@@ -4849,7 +5315,7 @@
       else if (note.duration === 0.5) note.duration = 4;
       else note.duration = 1;
 
-      STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+      STATE.notes = omrNotesToScore(STATE.omrData.notes);
       updateOmrToolbarBadge();
       renderOmrCanvas();
       renderJianpuScore();
@@ -4870,7 +5336,7 @@
       } else {
         STATE.omrData.selectedNoteIndex = Math.min(idx, STATE.omrData.notes.length - 1);
       }
-      STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+      STATE.notes = omrNotesToScore(STATE.omrData.notes);
       updateOmrToolbarBadge();
       renderOmrCanvas();
       renderJianpuScore();
@@ -4890,7 +5356,7 @@
       indices.forEach(i => STATE.omrData.notes.splice(i, 1));
       STATE.omrData.selectedNoteIndices = [];
       STATE.omrData.selectedNoteIndex = STATE.omrData.notes.length ? Math.min(indices[indices.length - 1] || 0, STATE.omrData.notes.length - 1) : null;
-      STATE.notes = STATE.omrData.notes.map(n => ({ midi: n.midi, duration: n.duration, isRest: false }));
+      STATE.notes = omrNotesToScore(STATE.omrData.notes);
       updateOmrToolbarBadge();
       renderOmrCanvas();
       renderJianpuScore();

@@ -41,7 +41,7 @@ async function runOmr(htmlPath, imgPath, opts = {}) {
   const clefMode = opts.clef || 'auto';
   const sandbox = {
     console, Math, Uint8Array, Int32Array, Float32Array, Float64Array, Uint8ClampedArray, Array, Number, Object, JSON, Set, Map, Infinity, NaN, isFinite,
-    STATE: { key: 'C' },
+    STATE: { key: 'C', timeSig: '4/4' },
     KEY_BASE_MIDI: { C: 60, G: 55, D: 62, A: 57, E: 64, F: 65, Bb: 58, Eb: 63 },
     lastLoadedSheetImg: null,
     document: {
@@ -59,7 +59,7 @@ async function runOmr(htmlPath, imgPath, opts = {}) {
   sandbox.__run(img);
   const ms = Date.now() - t0;
   const data = sandbox.STATE.omrData;
-  return { data, ms };
+  return { data, ms, state: sandbox.STATE };
 }
 
 // Levenshtein alignment on note tokens; returns list of matched pairs.
@@ -82,6 +82,47 @@ function align(pred, gt, eq) {
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const nm = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+
+// "sequence" ground truth (tools/omr_groundtruth/synth_*.json): compares the jianpu notes the
+// app actually produces (STATE.notes: notes + rests, melody only for grand staff) with the GT melody.
+function scoreSequence(state, gt) {
+  const pred = (state.notes || []).map(n => [n.isRest ? 0 : n.midi, n.duration, n]);
+  const g = gt.melody;
+  const near = (a, b) => Math.abs(a - b) < 0.02;
+  const pa = align(pred, g, (a, b) => a[0] === b[0]);
+  let ph = 0, bh = 0, dh = 0, restHit = 0, restDur = 0, noteHit = 0;
+  for (const [i, j] of pa.pairs) {
+    if (pred[i][0] !== g[j][0]) continue;
+    ph++;
+    if (near(pred[i][1], g[j][1])) bh++;
+    if (g[j][0] === 0) { restHit++; if (near(pred[i][1], g[j][1])) restDur++; } else noteHit++;
+  }
+  const gtRests = g.filter(x => x[0] === 0).length, gtNotes = g.length - gtRests;
+  const predRests = pred.filter(x => x[0] === 0).length, predNotes = pred.length - predRests;
+  const P = (x, y) => (y ? +(100 * x / y).toFixed(1) : (x === 0 ? 100 : 0));
+  // measures: barlines the app emits (barAfter) vs GT measure count
+  const predBars = pred.filter(p => p[2].barAfter).length;
+  const gtMeasures = (gt.measures || []).length;
+  const gtRepeats = (gt.measures || []).reduce((a, m) => a + (/rptstart|rptboth/.test(m.left + m.right) ? 1 : 0) + (/rptend|rptboth/.test(m.right) ? 1 : 0), 0);
+  const predRepeats = pred.reduce((a, p) => a + (p[2].repeatStart ? 1 : 0) + (p[2].repeatEnd ? 1 : 0), 0);
+  return {
+    summary: {
+      gtNotes, gtRests, predNotes, predRests,
+      noteF1: (noteHit ? +(200 * noteHit / (gtNotes + predNotes)).toFixed(1) : 0),
+      pitchDurRecall: P(bh, g.length),
+      restRecall: P(restHit, gtRests), restDurRecall: P(restDur, gtRests), restPrecision: P(restHit, predRests),
+      editDistance: pa.dist,
+      timeSig: `${state.timeSig}${state.timeSig === gt.timeSignature ? ' ✓' : ' ✗ (gt ' + gt.timeSignature + ')'}`,
+      timeSigOk: state.timeSig === gt.timeSignature,
+      key: (state.omrData && state.omrData.keySignature ? state.omrData.keySignature.fifths : null),
+      keyOk: !!(state.omrData && state.omrData.keySignature && state.omrData.keySignature.fifths === gt.keyFifths),
+      measures: `${predBars + (pred.length && !pred[pred.length - 1][2].barAfter ? 1 : 0)}/${gtMeasures}`,
+      repeats: `${predRepeats}/${gtRepeats}`,
+    },
+    predNames: pred.map(p => (p[0] ? nm(p[0]) : 'R') + '/' + +p[1].toFixed(3) + (p[2].barAfter ? ' |' : '')).join(' '),
+    gtNames: g.map(p => (p[0] ? nm(p[0]) : 'R') + '/' + +p[1].toFixed(3)).join(' '),
+  };
+}
 
 function score(data, gt) {
   const systems = (data.systems || []);
@@ -137,7 +178,15 @@ async function main() {
   const get = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
   const htmlPath = get('--html', path.join(__dirname, '..', 'index.html'));
   const gt = JSON.parse(fs.readFileSync(args[1], 'utf8'));
-  const { data, ms } = await runOmr(htmlPath, args[0], { clef: get('--clef', 'auto') });
+  const { data, ms, state } = await runOmr(htmlPath, args[0], { clef: get('--clef', 'auto') });
+  if (gt.format === 'sequence') {
+    const r = scoreSequence(state, gt);
+    if (args.includes('--verbose')) console.log('pred: ' + r.predNames + '\ngt:   ' + r.gtNames);
+    console.log(JSON.stringify({ summary: r.summary, runtimeMs: ms }, null, 2));
+    const out = get('--json', null);
+    if (out) fs.writeFileSync(out, JSON.stringify(r, null, 2));
+    return;
+  }
   const res = score(data, gt);
   res.runtimeMs = ms;
   res.html = path.basename(htmlPath);
@@ -150,4 +199,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { runOmr, score, align };
+module.exports = { runOmr, score, scoreSequence, align };

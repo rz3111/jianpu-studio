@@ -1,0 +1,595 @@
+{
+ "format": "sequence",
+ "timeSignature": "3/4",
+ "keyFifths": 1,
+ "grandStaff": true,
+ "melody": [
+  [
+   71,
+   2.0
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   72,
+   1.0
+  ],
+  [
+   71,
+   1.0
+  ],
+  [
+   69,
+   1.0
+  ],
+  [
+   67,
+   2.0
+  ],
+  [
+   71,
+   1.0
+  ],
+  [
+   69,
+   3.0
+  ],
+  [
+   71,
+   0.5
+  ],
+  [
+   72,
+   0.5
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   0,
+   0.5
+  ],
+  [
+   74,
+   0.5
+  ],
+  [
+   76,
+   2.0
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   72,
+   1.0
+  ],
+  [
+   71,
+   1.0
+  ],
+  [
+   69,
+   1.0
+  ],
+  [
+   67,
+   3.0
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   79,
+   1.0
+  ],
+  [
+   78,
+   1.0
+  ],
+  [
+   76,
+   2.0
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   72,
+   0.5
+  ],
+  [
+   0,
+   0.5
+  ],
+  [
+   76,
+   1.0
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   71,
+   3.0
+  ],
+  [
+   69,
+   1.0
+  ],
+  [
+   71,
+   1.0
+  ],
+  [
+   72,
+   1.0
+  ],
+  [
+   71,
+   0.5
+  ],
+  [
+   69,
+   0.5
+  ],
+  [
+   67,
+   1.0
+  ],
+  [
+   0,
+   1.0
+  ],
+  [
+   66,
+   1.0
+  ],
+  [
+   69,
+   1.0
+  ],
+  [
+   74,
+   1.0
+  ],
+  [
+   67,
+   3.0
+  ]
+ ],
+ "staves": {
+  "1": [
+   [
+    71,
+    2.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    72,
+    1.0
+   ],
+   [
+    71,
+    1.0
+   ],
+   [
+    69,
+    1.0
+   ],
+   [
+    67,
+    2.0
+   ],
+   [
+    71,
+    1.0
+   ],
+   [
+    69,
+    3.0
+   ],
+   [
+    71,
+    0.5
+   ],
+   [
+    72,
+    0.5
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    0,
+    0.5
+   ],
+   [
+    74,
+    0.5
+   ],
+   [
+    76,
+    2.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    72,
+    1.0
+   ],
+   [
+    71,
+    1.0
+   ],
+   [
+    69,
+    1.0
+   ],
+   [
+    67,
+    3.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    79,
+    1.0
+   ],
+   [
+    78,
+    1.0
+   ],
+   [
+    76,
+    2.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    72,
+    0.5
+   ],
+   [
+    0,
+    0.5
+   ],
+   [
+    76,
+    1.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    71,
+    3.0
+   ],
+   [
+    69,
+    1.0
+   ],
+   [
+    71,
+    1.0
+   ],
+   [
+    72,
+    1.0
+   ],
+   [
+    71,
+    0.5
+   ],
+   [
+    69,
+    0.5
+   ],
+   [
+    67,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    66,
+    1.0
+   ],
+   [
+    69,
+    1.0
+   ],
+   [
+    74,
+    1.0
+   ],
+   [
+    67,
+    3.0
+   ]
+  ],
+  "2": [
+   [
+    43,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    38,
+    1.0
+   ],
+   [
+    45,
+    1.0
+   ],
+   [
+    45,
+    1.0
+   ],
+   [
+    43,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    38,
+    1.0
+   ],
+   [
+    48,
+    1.0
+   ],
+   [
+    48,
+    1.0
+   ],
+   [
+    43,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    36,
+    1.0
+   ],
+   [
+    43,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    38,
+    1.0
+   ],
+   [
+    45,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    43,
+    3.0
+   ],
+   [
+    47,
+    1.0
+   ],
+   [
+    55,
+    1.0
+   ],
+   [
+    55,
+    1.0
+   ],
+   [
+    48,
+    1.0
+   ],
+   [
+    55,
+    1.0
+   ],
+   [
+    55,
+    1.0
+   ],
+   [
+    45,
+    1.0
+   ],
+   [
+    52,
+    1.0
+   ],
+   [
+    52,
+    1.0
+   ],
+   [
+    43,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    38,
+    1.0
+   ],
+   [
+    45,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    43,
+    1.0
+   ],
+   [
+    50,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    38,
+    1.0
+   ],
+   [
+    48,
+    1.0
+   ],
+   [
+    0,
+    1.0
+   ],
+   [
+    43,
+    3.0
+   ]
+  ]
+ },
+ "measures": [
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": ""
+  },
+  {
+   "beats": 3.0,
+   "left": "",
+   "right": "end"
+  }
+ ],
+ "description": "Verovio-engraved synthetic score \"piano_grand_waltz\" (tools/omr_synth_verovio.py). Image is generated locally, not stored in the repo.",
+ "image": "omrbench/vrv/piano_grand_waltz.png (render with tools/omr_synth_verovio.py)",
+ "source": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mei xmlns=\"http://www.music-encoding.org/ns/mei\" meiversion=\"5.0\"><meiHead><fileDesc><titleStmt><title/></titleStmt><pubStmt/></fileDesc></meiHead>\n<music><body><mdiv><score><scoreDef keysig=\"1s\" meter.count=\"3\" meter.unit=\"4\"><staffGrp symbol=\"brace\" bar.thru=\"true\"><staffDef n=\"1\" lines=\"5\" clef.shape=\"G\" clef.line=\"2\"/><staffDef n=\"2\" lines=\"5\" clef.shape=\"F\" clef.line=\"4\"/></staffGrp></scoreDef>\n<section><measure n=\"1\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x1\" dur=\"2\" pname=\"b\" oct=\"4\"/><note xml:id=\"x2\" dur=\"4\" pname=\"d\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x3\" dur=\"4\" pname=\"g\" oct=\"2\"/><chord xml:id=\"x6\" dur=\"4\"><note xml:id=\"x4\" pname=\"b\" oct=\"2\"/><note xml:id=\"x5\" pname=\"d\" oct=\"3\"/></chord><chord xml:id=\"x9\" dur=\"4\"><note xml:id=\"x7\" pname=\"b\" oct=\"2\"/><note xml:id=\"x8\" pname=\"d\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"2\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x10\" dur=\"4\" pname=\"c\" oct=\"5\"/><note xml:id=\"x11\" dur=\"4\" pname=\"b\" oct=\"4\"/><note xml:id=\"x12\" dur=\"4\" pname=\"a\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x13\" dur=\"4\" pname=\"d\" oct=\"2\"/><chord xml:id=\"x16\" dur=\"4\"><note xml:id=\"x14\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x15\" pname=\"a\" oct=\"2\"/></chord><chord xml:id=\"x19\" dur=\"4\"><note xml:id=\"x17\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x18\" pname=\"a\" oct=\"2\"/></chord></layer></staff></measure><measure n=\"3\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x20\" dur=\"2\" pname=\"g\" oct=\"4\"/><note xml:id=\"x21\" dur=\"4\" pname=\"b\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x22\" dur=\"4\" pname=\"g\" oct=\"2\"/><chord xml:id=\"x25\" dur=\"4\"><note xml:id=\"x23\" pname=\"b\" oct=\"2\"/><note xml:id=\"x24\" pname=\"d\" oct=\"3\"/></chord><chord xml:id=\"x28\" dur=\"4\"><note xml:id=\"x26\" pname=\"b\" oct=\"2\"/><note xml:id=\"x27\" pname=\"d\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"4\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x29\" dur=\"2\" dots=\"1\" pname=\"a\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x30\" dur=\"4\" pname=\"d\" oct=\"2\"/><chord xml:id=\"x33\" dur=\"4\"><note xml:id=\"x31\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x32\" pname=\"c\" oct=\"3\"/></chord><chord xml:id=\"x36\" dur=\"4\"><note xml:id=\"x34\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x35\" pname=\"c\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"5\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x37\" dur=\"8\" pname=\"b\" oct=\"4\"/><note xml:id=\"x38\" dur=\"8\" pname=\"c\" oct=\"5\"/><note xml:id=\"x39\" dur=\"4\" pname=\"d\" oct=\"5\"/><rest xml:id=\"x40\" dur=\"8\"/><note xml:id=\"x41\" dur=\"8\" pname=\"d\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x42\" dur=\"4\" pname=\"g\" oct=\"2\"/><chord xml:id=\"x45\" dur=\"4\"><note xml:id=\"x43\" pname=\"b\" oct=\"2\"/><note xml:id=\"x44\" pname=\"d\" oct=\"3\"/></chord><rest xml:id=\"x46\" dur=\"4\"/></layer></staff></measure><measure n=\"6\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x47\" dur=\"2\" pname=\"e\" oct=\"5\"/><note xml:id=\"x48\" dur=\"4\" pname=\"d\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x49\" dur=\"4\" pname=\"c\" oct=\"2\"/><chord xml:id=\"x52\" dur=\"4\"><note xml:id=\"x50\" pname=\"e\" oct=\"2\"/><note xml:id=\"x51\" pname=\"g\" oct=\"2\"/></chord><rest xml:id=\"x53\" dur=\"4\"/></layer></staff></measure><measure n=\"7\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x54\" dur=\"4\" pname=\"c\" oct=\"5\"/><note xml:id=\"x55\" dur=\"4\" pname=\"b\" oct=\"4\"/><note xml:id=\"x56\" dur=\"4\" pname=\"a\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x57\" dur=\"4\" pname=\"d\" oct=\"2\"/><chord xml:id=\"x60\" dur=\"4\"><note xml:id=\"x58\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x59\" pname=\"a\" oct=\"2\"/></chord><rest xml:id=\"x61\" dur=\"4\"/></layer></staff></measure><measure n=\"8\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x62\" dur=\"2\" dots=\"1\" pname=\"g\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x63\" dur=\"2\" dots=\"1\" pname=\"g\" oct=\"2\"/></layer></staff></measure><measure n=\"9\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x64\" dur=\"4\" pname=\"d\" oct=\"5\"/><note xml:id=\"x65\" dur=\"4\" pname=\"g\" oct=\"5\"/><note xml:id=\"x66\" dur=\"4\" pname=\"f\" oct=\"5\" accid.ges=\"s\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x67\" dur=\"4\" pname=\"b\" oct=\"2\"/><chord xml:id=\"x70\" dur=\"4\"><note xml:id=\"x68\" pname=\"d\" oct=\"3\"/><note xml:id=\"x69\" pname=\"g\" oct=\"3\"/></chord><chord xml:id=\"x73\" dur=\"4\"><note xml:id=\"x71\" pname=\"d\" oct=\"3\"/><note xml:id=\"x72\" pname=\"g\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"10\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x74\" dur=\"2\" pname=\"e\" oct=\"5\"/><note xml:id=\"x75\" dur=\"4\" pname=\"d\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x76\" dur=\"4\" pname=\"c\" oct=\"3\"/><chord xml:id=\"x79\" dur=\"4\"><note xml:id=\"x77\" pname=\"e\" oct=\"3\"/><note xml:id=\"x78\" pname=\"g\" oct=\"3\"/></chord><chord xml:id=\"x82\" dur=\"4\"><note xml:id=\"x80\" pname=\"e\" oct=\"3\"/><note xml:id=\"x81\" pname=\"g\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"11\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x83\" dur=\"8\" pname=\"c\" oct=\"5\"/><rest xml:id=\"x84\" dur=\"8\"/><note xml:id=\"x85\" dur=\"4\" pname=\"e\" oct=\"5\"/><note xml:id=\"x86\" dur=\"4\" pname=\"d\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x87\" dur=\"4\" pname=\"a\" oct=\"2\"/><chord xml:id=\"x90\" dur=\"4\"><note xml:id=\"x88\" pname=\"c\" oct=\"3\"/><note xml:id=\"x89\" pname=\"e\" oct=\"3\"/></chord><chord xml:id=\"x93\" dur=\"4\"><note xml:id=\"x91\" pname=\"c\" oct=\"3\"/><note xml:id=\"x92\" pname=\"e\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"12\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x94\" dur=\"2\" dots=\"1\" pname=\"b\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x95\" dur=\"4\" pname=\"g\" oct=\"2\"/><chord xml:id=\"x98\" dur=\"4\"><note xml:id=\"x96\" pname=\"b\" oct=\"2\"/><note xml:id=\"x97\" pname=\"d\" oct=\"3\"/></chord><chord xml:id=\"x101\" dur=\"4\"><note xml:id=\"x99\" pname=\"b\" oct=\"2\"/><note xml:id=\"x100\" pname=\"d\" oct=\"3\"/></chord></layer></staff></measure><measure n=\"13\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x102\" dur=\"4\" pname=\"a\" oct=\"4\"/><note xml:id=\"x103\" dur=\"4\" pname=\"b\" oct=\"4\"/><note xml:id=\"x104\" dur=\"4\" pname=\"c\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x105\" dur=\"4\" pname=\"d\" oct=\"2\"/><chord xml:id=\"x108\" dur=\"4\"><note xml:id=\"x106\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x107\" pname=\"a\" oct=\"2\"/></chord><rest xml:id=\"x109\" dur=\"4\"/></layer></staff></measure><measure n=\"14\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x110\" dur=\"8\" pname=\"b\" oct=\"4\"/><note xml:id=\"x111\" dur=\"8\" pname=\"a\" oct=\"4\"/><note xml:id=\"x112\" dur=\"4\" pname=\"g\" oct=\"4\"/><rest xml:id=\"x113\" dur=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x114\" dur=\"4\" pname=\"g\" oct=\"2\"/><chord xml:id=\"x117\" dur=\"4\"><note xml:id=\"x115\" pname=\"b\" oct=\"2\"/><note xml:id=\"x116\" pname=\"d\" oct=\"3\"/></chord><rest xml:id=\"x118\" dur=\"4\"/></layer></staff></measure><measure n=\"15\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x119\" dur=\"4\" pname=\"f\" oct=\"4\" accid.ges=\"s\"/><note xml:id=\"x120\" dur=\"4\" pname=\"a\" oct=\"4\"/><note xml:id=\"x121\" dur=\"4\" pname=\"d\" oct=\"5\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x122\" dur=\"4\" pname=\"d\" oct=\"2\"/><chord xml:id=\"x125\" dur=\"4\"><note xml:id=\"x123\" pname=\"f\" oct=\"2\" accid.ges=\"s\"/><note xml:id=\"x124\" pname=\"c\" oct=\"3\"/></chord><rest xml:id=\"x126\" dur=\"4\"/></layer></staff></measure><measure n=\"16\" right=\"end\"><staff n=\"1\"><layer n=\"1\"><note xml:id=\"x127\" dur=\"2\" dots=\"1\" pname=\"g\" oct=\"4\"/></layer></staff><staff n=\"2\"><layer n=\"1\"><note xml:id=\"x128\" dur=\"2\" dots=\"1\" pname=\"g\" oct=\"2\"/></layer></staff></measure></section></score></mdiv></body></music></mei>"
+}
