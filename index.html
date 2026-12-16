@@ -420,9 +420,10 @@
                 <span class="text-[10px] text-indigo-500 font-mono">Source Mode</span>
               </div>
               <select id="selectAudioSourceMode" onchange="if(STATE.currentAudioBuffer) runAudioTranscription();" class="w-full text-xs bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1.5 text-slate-800 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer">
-                <option value="vocal" selected>🎤 人声清唱 / 主唱优先（135–1150Hz 去噪）</option>
+                <option value="auto" selected>🪄 自动识别（推荐：自动判断单声部 / 多声部）</option>
+                <option value="vocal">🎤 人声清唱 / 哼唱（单声部 pYIN，65–1400Hz）</option>
                 <option value="song_accompaniment">🎧 带伴奏歌曲（人声提取 + 抑制背景伴奏）</option>
-                <option value="instrument">🎹 纯乐器 / 钢琴全频段（65–2200Hz 保留高低音）</option>
+                <option value="instrument">🎹 钢琴 / 多声部乐器（提取最高声部主旋律）</option>
               </select>
             </div>
 
@@ -1697,6 +1698,882 @@
      * 高精度多候选音高检测算法 (Multi-Candidate YIN + Parabolic Interpolation)
      * 每帧保留 3~5 个候选音高，为后续全局动态规划/Viterbi 算法提供充分的候选状态空间
      */
+    /* AUDIO-ENGINE-BEGIN */
+    /**
+     * ============================================================================
+     * 4. 音频转简谱引擎 v6 (纯前端、无服务器)
+     *    - 单声部 (人声/哼唱)：pYIN 概率阈值 + 首谷底选择 (根治低八度误判) + HMM/Viterbi
+     *    - 多声部 (钢琴/乐器)：STFT 谱峰 → 迭代多基频估计 (谐波加权 + 谱平滑扣除) →
+     *      逐音高音符跟踪 → 高声部 (skyline) 主旋律提取
+     *    - 公共后端：频谱通量起音、自相关 + 相位相干的速度/节拍估计、IOI 量化、调号判定
+     *    基准测试：node tools/audio_bench.js
+     * ============================================================================
+     */
+    const AE_VERSION = 'v6';
+
+    // ---------- 基础 DSP ----------
+    function aeFFT(re, im) {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+      }
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = -2 * Math.PI / len;
+        const wr = Math.cos(ang), wi = Math.sin(ang);
+        const half = len >> 1;
+        for (let i = 0; i < n; i += len) {
+          let cr = 1, ci = 0;
+          for (let k = 0; k < half; k++) {
+            const a = i + k, b = a + half;
+            const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+            re[b] = re[a] - xr; im[b] = im[a] - xi;
+            re[a] += xr; im[a] += xi;
+            const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+          }
+        }
+      }
+    }
+
+    function aeHann(n) {
+      const w = new Float32Array(n);
+      for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+      return w;
+    }
+
+    function aeBiquad(type, fc, sr, q = Math.SQRT1_2) {
+      const w0 = 2 * Math.PI * Math.min(fc, sr * 0.45) / sr;
+      const cw = Math.cos(w0), alpha = Math.sin(w0) / (2 * q), a0 = 1 + alpha;
+      if (type === 'hp') return [(1 + cw) / 2 / a0, -(1 + cw) / a0, (1 + cw) / 2 / a0, -2 * cw / a0, (1 - alpha) / a0];
+      return [(1 - cw) / 2 / a0, (1 - cw) / a0, (1 - cw) / 2 / a0, -2 * cw / a0, (1 - alpha) / a0];
+    }
+    function aeFilter(x, c) {
+      const y = new Float32Array(x.length);
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < x.length; i++) {
+        const v = c[0] * x[i] + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2;
+        x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v;
+      }
+      return y;
+    }
+
+    // 降采样到 ~22 kHz (4 阶低通抗混叠)，分析速度提升约 2 倍，旋律频段无损
+    function aeDownsample(x, sr) {
+      const factor = sr >= 32000 ? Math.round(sr / 22050) : 1;
+      if (factor <= 1) return { data: x, sr };
+      const nsr = sr / factor;
+      let y = aeFilter(x, aeBiquad('lp', nsr * 0.42, sr, 0.54));
+      y = aeFilter(y, aeBiquad('lp', nsr * 0.42, sr, 1.31));
+      const out = new Float32Array(Math.floor(y.length / factor));
+      for (let i = 0; i < out.length; i++) out[i] = y[i * factor];
+      return { data: out, sr: nsr };
+    }
+
+    const aeMidiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const aeHzToMidi = (f) => 69 + 12 * Math.log2(f / 440);
+    function aePercentile(arr, p) {
+      if (!arr.length) return 0;
+      const s = Float32Array.from(arr).sort();
+      return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))];
+    }
+    const aeYield = () => new Promise(r => setTimeout(r, 0));
+
+    // ---------- 帧能量 + 短窗频谱通量起音包络 (10ms 帧，窗口中心对齐) ----------
+    function aeFrameFeatures(x, sr, hop) {
+      const N = 512;
+      const nFrames = Math.max(0, Math.floor((x.length - N) / hop) + 1);
+      const win = aeHann(N);
+      const re = new Float32Array(N), im = new Float32Array(N);
+      const half = N / 2;
+      let prev = new Float32Array(half), cur = new Float32Array(half);
+      const flux = new Float32Array(nFrames), rms = new Float32Array(nFrames);
+      const kMax = Math.min(half, Math.round(5000 / sr * N));
+      for (let t = 0; t < nFrames; t++) {
+        const off = t * hop;
+        let ss = 0;
+        for (let i = 0; i < N; i++) { const v = x[off + i]; ss += v * v; re[i] = v * win[i]; im[i] = 0; }
+        rms[t] = Math.sqrt(ss / N);
+        aeFFT(re, im);
+        let f = 0;
+        for (let k = 1; k < kMax; k++) {
+          const m = Math.log(1 + 100 * Math.sqrt(re[k] * re[k] + im[k] * im[k]));
+          cur[k] = m;
+          const d = m - prev[k];
+          if (d > 0) f += d;
+        }
+        flux[t] = f;
+        const tmp = prev; prev = cur; cur = tmp;
+      }
+      // 帧时间 = 窗口中心
+      const t0 = (N / 2) / sr;
+      return { rms, flux, nFrames, time: (t) => t0 + t * hop / sr };
+    }
+
+    // 自适应阈值峰值检测 (移动中位数 + 均值 + 比例)，返回帧索引
+    function aePickOnsets(flux, fps, sens = 1.0) {
+      const n = flux.length;
+      const w = Math.round(0.25 * fps);
+      const peaks = [];
+      const globalMed = aePercentile(Array.from(flux).filter(v => v > 0), 0.5) || 1e-6;
+      let last = -1e9;
+      for (let t = 1; t < n - 1; t++) {
+        if (!(flux[t] >= flux[t - 1] && flux[t] > flux[t + 1])) continue;
+        let s = 0, c = 0, mx = 0;
+        for (let k = Math.max(0, t - w); k <= Math.min(n - 1, t + Math.round(w / 3)); k++) { s += flux[k]; c++; }
+        for (let k = Math.max(0, t - 3); k <= Math.min(n - 1, t + 3); k++) if (flux[k] > mx) mx = flux[k];
+        const mean = s / c;
+        if (flux[t] < mx) continue;
+        if (flux[t] > mean * 1.35 * sens + globalMed * 0.35 * sens && t - last >= Math.round(0.045 * fps)) {
+          peaks.push(t); last = t;
+        }
+      }
+      return peaks;
+    }
+
+    // ---------- 单声部：pYIN (概率阈值) ----------
+    const AE_PYIN_PRIOR = (() => {
+      // Beta(2, 11.3) 分布阈值先验 (均值 0.15)，与 pYIN 论文一致
+      const n = 100, a = 2, b = 11.3, p = new Float32Array(n);
+      let s = 0;
+      for (let i = 0; i < n; i++) { const x = (i + 0.5) / n; p[i] = Math.pow(x, a - 1) * Math.pow(1 - x, b - 1); s += p[i]; }
+      const cdf = new Float32Array(n + 1);
+      for (let i = 0; i < n; i++) cdf[i + 1] = cdf[i] + p[i] / s;
+      return cdf; // cdf[k] = P(threshold < k/100)
+    })();
+    const aePriorCdf = (v) => { const x = Math.max(0, Math.min(1, v)) * 100, i = Math.floor(x); return i >= 100 ? 1 : AE_PYIN_PRIOR[i] + (AE_PYIN_PRIOR[i + 1] - AE_PYIN_PRIOR[i]) * (x - i); };
+
+    function aePyinFrame(x, off, W, minTau, maxTau, sr, d) {
+      // 差分函数 + 累积均值归一化 (CMNDF)
+      for (let tau = 1; tau <= maxTau + 1; tau++) {
+        let s = 0;
+        for (let j = 0; j < W; j++) { const v = x[off + j] - x[off + j + tau]; s += v * v; }
+        d[tau] = s;
+      }
+      d[0] = 1;
+      let run = 0;
+      for (let tau = 1; tau <= maxTau + 1; tau++) { run += d[tau]; d[tau] = run > 0 ? d[tau] * tau / run : 1; }
+      // 谷底 (按 tau 升序)，pYIN：某阈值下选择"第一个"低于阈值的谷底 → 天然偏向真实基频而非次谐波
+      const cands = [];
+      let minPrev = 1.0;
+      for (let tau = minTau; tau <= maxTau; tau++) {
+        if (d[tau] < d[tau - 1] && d[tau] <= d[tau + 1] && d[tau] < 0.9) {
+          const v = d[tau];
+          const prob = Math.max(0, aePriorCdf(minPrev) - aePriorCdf(v));
+          if (prob > 1e-4) {
+            const s0 = d[tau - 1], s1 = v, s2 = d[tau + 1];
+            const den = 2 * (s0 - 2 * s1 + s2);
+            const bt = den !== 0 ? tau + (s0 - s2) / den : tau;
+            cands.push({ midi: aeHzToMidi(sr / bt), prob, cmndf: v });
+          }
+          if (v < minPrev) minPrev = v;
+          if (minPrev < 0.01) break;
+        }
+      }
+      cands.sort((a, b) => b.prob - a.prob);
+      return cands.slice(0, 5);
+    }
+
+    // HMM / Viterbi：状态 = 清音 + 每帧候选；转移代价 ∝ 半音跨度
+    function aeViterbiMono(cands, voicedBias) {
+      const T = cands.length;
+      if (!T) return [];
+      const UNV_SWITCH = 2.2, JUMP = 0.22, JUMP_CAP = 4.5;
+      let prevCost = null, prevStates = null;
+      const back = new Array(T);
+      for (let t = 0; t < T; t++) {
+        const cs = cands[t];
+        // 有声概率：pYIN 概率与能量先验结合；能量充足且存在清晰谷底 (滑音/颤音过渡帧) 时不轻易判为清音
+        const sumP = cs.reduce((a, c) => a + c.prob, 0);
+        let bestV = 1;
+        for (const c of cs) if (c.cmndf < bestV) bestV = c.cmndf;
+        const bias = voicedBias[t];
+        const vp = Math.min(0.995, Math.max(sumP * bias, bias * (bestV < 0.4 ? 0.85 : (bestV < 0.6 ? 0.4 : 0.05))));
+        const states = [{ midi: -1, e: -Math.log(1 - vp + 1e-3) }];
+        for (const c of cs) states.push({ midi: c.midi, e: -Math.log(vp * (c.prob / (sumP || 1)) + 1e-3) });
+        const cost = new Float64Array(states.length);
+        const bp = new Int16Array(states.length);
+        for (let s = 0; s < states.length; s++) {
+          if (!prevStates) { cost[s] = states[s].e; continue; }
+          let best = Infinity, arg = 0;
+          for (let p = 0; p < prevStates.length; p++) {
+            const a = prevStates[p].midi, b = states[s].midi;
+            let tr;
+            if (a < 0 && b < 0) tr = 0;
+            else if (a < 0 || b < 0) tr = UNV_SWITCH;
+            else tr = Math.min(JUMP_CAP, JUMP * Math.max(0, Math.abs(a - b) - 0.3));
+            const c = prevCost[p] + tr;
+            if (c < best) { best = c; arg = p; }
+          }
+          cost[s] = best + states[s].e;
+          bp[s] = arg;
+        }
+        back[t] = { states, bp };
+        prevCost = cost; prevStates = states;
+      }
+      let s = 0;
+      for (let k = 1; k < prevCost.length; k++) if (prevCost[k] < prevCost[s]) s = k;
+      const path = new Float32Array(T);
+      for (let t = T - 1; t >= 0; t--) { path[t] = back[t].states[s].midi; s = back[t].bp[s]; }
+      return path;
+    }
+
+    // 单声部音高轨迹 → 音符 (迟滞分段，抗颤音/滑音/起音 scoop；能量谷分割同音重复)
+    function aeSegmentMono(f0, rms, onsetFrames, timeOf, fps, opts) {
+      const T = f0.length;
+      const sm = new Float32Array(T).fill(-1);
+      for (let t = 0; t < T; t++) {
+        if (f0[t] <= 0) continue;
+        const w = [];
+        for (let k = t - 2; k <= t + 2; k++) if (k >= 0 && k < T && f0[k] > 0) w.push(f0[k]);
+        w.sort((a, b) => a - b);
+        sm[t] = w[Math.floor(w.length / 2)];
+      }
+      // 能量谷 (同音重复/辅音) 分割点
+      const db = new Float32Array(T);
+      for (let t = 0; t < T; t++) db[t] = 20 * Math.log10(rms[t] + 1e-7);
+      const isOnset = new Uint8Array(T);
+      for (const o of onsetFrames) isOnset[o] = 1;
+      const notes = [];
+      const minFrames = Math.round(0.055 * fps);
+      const dipW = Math.round(0.08 * fps);
+      let t = 0;
+      while (t < T) {
+        if (sm[t] <= 0) { t++; continue; }
+        let e = t;
+        while (e + 1 < T && (sm[e + 1] > 0 || (e + 3 < T && sm[e + 2] > 0 && Math.abs(sm[e + 2] - sm[e]) < 0.7))) e++;
+        // [t, e] 为一个有声段
+        const bounds = [t];
+        const btype = ['run'];
+        let start = t;
+        const center = () => {
+          const a = [];
+          const from = Math.min(start + 3, Math.max(start, bounds[bounds.length - 1]));
+          for (let k = from; k < cur; k++) if (sm[k] > 0) a.push(sm[k]);
+          if (!a.length) return sm[start];
+          let s = 0; for (const v of a) s += v; return s / a.length;
+        };
+        let cur = t + 1;
+        const LOOK = Math.round(0.08 * fps);
+        while (cur <= e) {
+          const c = center();
+          // (a) 音高迁移：后续 80ms 均值偏离 > 0.55 半音，且每帧均偏离 > 0.3
+          let ok = cur + LOOK <= e + 1 && cur - start >= minFrames;
+          let mean = 0;
+          if (ok) {
+            for (let k = cur; k < cur + LOOK; k++) {
+              const dv = Math.abs(sm[k] - c);
+              if (sm[k] <= 0 || dv < 0.3) { ok = false; break; }
+              mean += sm[k];
+            }
+          }
+          if (ok && Math.abs(mean / LOOK - c) > 0.55) {
+            // 回溯到离开旧音高的起点 (滑音起点)
+            let b = cur;
+            while (b - 1 > start + minFrames / 2 && Math.abs(sm[b - 1] - c) > 0.18) b--;
+            bounds.push(b); btype.push('pitch'); start = b; cur = b + 1; continue;
+          }
+          // (b) 能量谷 + 回升：同音重复或明显的重新起音
+          if (cur - start >= minFrames && cur + 2 <= e) {
+            let lMax = -200, rMax = -200;
+            for (let k = Math.max(start, cur - dipW); k < cur; k++) lMax = Math.max(lMax, db[k]);
+            for (let k = cur + 1; k <= Math.min(e, cur + dipW); k++) rMax = Math.max(rMax, db[k]);
+            const isMin = db[cur] <= db[cur - 1] && db[cur] <= db[cur + 1];
+            if (isMin && lMax - db[cur] > opts.dipDb && rMax - db[cur] > opts.dipDb) {
+              bounds.push(cur + 1); btype.push('dip'); start = cur + 1; cur = start + 1; continue;
+            }
+          }
+          cur++;
+        }
+        bounds.push(e + 1);
+        let carry = -1;
+        for (let i = 0; i + 1 < bounds.length; i++) {
+          const a = bounds[i], b = bounds[i + 1];
+          if (b - a < minFrames) {
+            // 过短的过渡片段 (滑音)：时间归入下一个音 (起音前移)；若为段尾则归入上一个音
+            if (i + 2 < bounds.length && btype[i + 1] === 'pitch') { if (carry < 0) carry = a; }
+            else if (notes.length && notes[notes.length - 1].ef === a) { notes[notes.length - 1].off = timeOf(b - 1) + 1 / fps; notes[notes.length - 1].ef = b; }
+            continue;
+          }
+          const len = b - a;
+          const lo = a + Math.floor(len * 0.2), hi = b - Math.floor(len * 0.1);
+          const vals = [];
+          for (let k = lo; k < hi; k++) if (f0[k] > 0) vals.push(f0[k]);
+          if (!vals.length) continue;
+          vals.sort((x, y) => x - y);
+          const raw = vals[Math.floor(vals.length / 2)];
+          let peak = 0; for (let k = a; k < b; k++) peak = Math.max(peak, rms[k]);
+          const onF = carry >= 0 ? carry : a;
+          carry = -1;
+          notes.push({ on: timeOf(onF), off: timeOf(b - 1) + 1 / fps, raw, midi: Math.round(raw), conf: Math.min(1, vals.length / len + 0.2), sf: a, ef: b, peak, joinPrev: i > 0, dipSplit: btype[i] === 'dip' });
+        }
+        t = e + 1;
+      }
+      // 合并：同音且相连 (无能量谷) 的片段；极短过渡碎音并入邻音
+      const out = [];
+      for (const n of notes) {
+        const p = out[out.length - 1];
+        if (p && n.joinPrev && n.on - p.off < 0.03 && p.midi === n.midi && !n.dipSplit) { p.off = n.off; p.ef = n.ef; continue; }
+        out.push(n);
+      }
+      // 滑音过渡碎片 (< 110ms，夹在两音之间且单调) 并入目标音：目标音的起音前移到滑音起点
+      const res = [];
+      for (let i = 0; i < out.length; i++) {
+        const n = out[i];
+        const p = res[res.length - 1], q = out[i + 1];
+        const dur = n.off - n.on;
+        if (dur < 0.11 && q && q.joinPrev && q.on - n.off < 0.03) {
+          const glide = p && n.joinPrev && (n.raw - p.raw) * (q.raw - n.raw) > 0;
+          const scoop = !n.joinPrev && Math.abs(q.raw - n.raw) < 2.5; // 起音前的短促滑入
+          if (glide || scoop) { q.on = n.on; q.joinPrev = n.joinPrev; continue; }
+        }
+        if (dur < 0.065) continue;
+        res.push(n);
+      }
+      return res;
+    }
+
+    async function aeTranscribeMono(x, sr, opts, progress) {
+      const hop = Math.round(sr / 100);
+      const W = Math.round(sr * 0.029);
+      const minTau = Math.max(2, Math.floor(sr / 1400));
+      const maxTau = Math.floor(sr / opts.minHz);
+      const feats = aeFrameFeatures(x, sr, hop);
+      const fps = sr / hop;
+      // pYIN 帧与 512 点特征帧共用中心时间
+      const featCenter = 256;
+      const yinLen = W + maxTau + 2;
+      const T = feats.nFrames;
+      const rmsPeak = aePercentile(Array.from(feats.rms), 0.98);
+      const floor = aePercentile(Array.from(feats.rms), 0.05);
+      // 底噪：5% 分位能量；若录音几乎没有静音段 (分位能量接近峰值)，不能把它当底噪
+      const silence = Math.max(1e-4, Math.min(floor * 2.5, rmsPeak * 0.12), rmsPeak * 0.025);
+      const d = new Float32Array(maxTau + 3);
+      const cands = new Array(T);
+      const voicedBias = new Float32Array(T);
+      let lastYield = Date.now();
+      for (let t = 0; t < T; t++) {
+        const center = t * hop + featCenter;
+        const off = Math.round(center - (W + maxTau) / 2);
+        const r = feats.rms[t];
+        voicedBias[t] = r < silence ? 0.05 : Math.min(1, 0.4 + 0.6 * (r - silence) / (silence * 3));
+        cands[t] = (r >= silence * 0.7 && off >= 0 && off + yinLen < x.length) ? aePyinFrame(x, off, W, minTau, maxTau, sr, d) : [];
+        if (Date.now() - lastYield > 80) { lastYield = Date.now(); if (progress && (await progress(t / T)) === false) return null; }
+      }
+      const path = aeViterbiMono(cands, voicedBias);
+      const onsets = aePickOnsets(feats.flux, fps, 1.2);
+      const notes = aeSegmentMono(path, feats.rms, onsets, feats.time, fps, { dipDb: opts.dipDb || 3.5 });
+      const frames = [];
+      for (let t = 0; t < T; t++) frames.push({ time: feats.time(t), midi: path[t] > 0 ? Math.round(path[t]) : -1, rawMidi: path[t] > 0 ? path[t] : -1, clarity: path[t] > 0 ? 0.9 : 0 });
+      return { notes, frames, flux: feats.flux, fps, timeOf: feats.time, onsetFrames: onsets, legato: false };
+    }
+
+    // 自动判断音源：抽样约 300 帧做多基频估计，统计"同时存在第二个显著音高"的帧比例
+    function aeEstimatePolyphony(x, sr) {
+      const N = 2048;
+      const analyze = aeMakeMultiF0(sr, N, 40, 96, 3);
+      const nF = Math.floor((x.length - N) / (sr / 100));
+      if (nF <= 0) return { poly: 0, voiced: 0 };
+      const step = Math.max(1, Math.floor(nF / 300));
+      let voiced = 0, poly = 0;
+      const firsts = [];
+      const res = [];
+      for (let t = 0; t < nF; t += step) { const r = analyze(x, Math.round(t * sr / 100)); res.push(r); firsts.push(r.first); }
+      const ref = aePercentile(firsts, 0.9);
+      for (const r of res) {
+        if (r.first < 0.15 * ref) continue;
+        voiced++;
+        if (r.picks.length >= 2 && r.picks[1].sal >= 0.45 * r.first && Math.abs(r.picks[1].midi - r.picks[0].midi) % 12 !== 0) poly++;
+      }
+      return { poly: voiced ? poly / voiced : 0, voiced: res.length ? voiced / res.length : 0 };
+    }
+
+    // ---------- 多声部：STFT 谱峰 → 迭代多基频 → 音符跟踪 → 高声部旋律 ----------
+    // 单帧多基频估计：STFT 谱峰 → 谐波加权显著性 (Klapuri) → 迭代选取 + 谱平滑扣除
+    function aeMakeMultiF0(sr, N, MIN_M, MAX_M, maxIter = 6) {
+      const win = aeHann(N);
+      const re = new Float32Array(N), im = new Float32Array(N);
+      const half = N / 2, binHz = sr / N;
+      const kMax = Math.min(half - 2, Math.floor(5000 / binHz));
+      const db = new Float32Array(half);
+      const MAXP = 80;
+      const pf = new Float32Array(MAXP), pa = new Float32Array(MAXP), pr = new Float32Array(MAXP);
+      const tolC = Math.pow(2, 0.45 / 12);
+      const refDb = 20 * Math.log10(N / 4); // 满幅正弦在 Hann 窗下的峰值
+      const NM = MAX_M - MIN_M + 1;
+      const fg = new Float32Array(NM);
+      for (let i = 0; i < NM; i++) fg[i] = aeMidiToHz(MIN_M + i);
+      const hTol = []; for (let h = 0; h <= 12; h++) hTol.push(Math.pow(2, (0.35 + 0.02 * h) / 12));
+      const HS = Array.from({ length: NM }, () => new Int16Array(12));
+      const HW = Array.from({ length: NM }, () => new Float32Array(12));
+      const HN = new Int16Array(NM), J1 = new Int16Array(NM), F0 = new Float32Array(NM);
+      let np = 0;
+      const findPeak = (f, tol) => {
+        let lo = 0, hi = np - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (pf[mid] < f) lo = mid + 1; else hi = mid; }
+        let best = -1, bd = Infinity;
+        for (let j = Math.max(0, lo - 1); j <= Math.min(np - 1, lo + 1); j++) {
+          const r = pf[j] / f;
+          if (r < tol && r > 1 / tol) { const dd = Math.abs(Math.log(r)); if (dd < bd) { bd = dd; best = j; } }
+        }
+        return best;
+      };
+      return function analyze(x, off, onFund) {
+        for (let i = 0; i < N; i++) { re[i] = (x[off + i] || 0) * win[i]; im[i] = 0; }
+        aeFFT(re, im);
+        let mx = -300;
+        for (let k = 0; k <= kMax + 1; k++) { db[k] = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-12); if (k <= kMax && db[k] > mx) mx = db[k]; }
+        np = 0;
+        const floorDb = Math.max(mx - 55, -120);
+        for (let k = 2; k <= kMax && np < MAXP; k++) {
+          const b = db[k];
+          if (b > floorDb && b > db[k - 1] && b >= db[k + 1]) {
+            const a = db[k - 1], c = db[k + 1];
+            const p = 0.5 * (a - c) / (a - 2 * b + c || 1e-9);
+            pf[np] = (k + p) * binHz;
+            pa[np] = Math.pow(10, (b - 0.25 * (a - c) * p - refDb) / 40); // 绝对幅度^0.5 压缩 (保留力度差异)
+            np++;
+          }
+        }
+        const picks = [];
+        if (np === 0) return { picks, first: 0 };
+        // 谱平坦度 (100–5000Hz)：接近白噪声的帧不做音高估计
+        let lg = 0, ar = 0, cnt = 0;
+        for (let k = Math.max(1, Math.round(100 / binHz)); k <= kMax; k++) { const pw = Math.pow(10, db[k] / 10) + 1e-12; lg += Math.log(pw); ar += pw; cnt++; }
+        const flat = cnt ? Math.exp(lg / cnt) / (ar / cnt) : 1;
+        if (flat > 0.3) return { picks, first: 0, flat };
+        for (let i = 0; i < np; i++) pr[i] = pa[i];
+        // 每个候选音高的谐波峰位置只需计算一次
+        for (let i = 0; i < NM; i++) {
+          const j1 = findPeak(fg[i], tolC);
+          J1[i] = j1;
+          if (j1 >= 0 && onFund) onFund(i, pa[j1]);
+          const f0 = j1 >= 0 ? pf[j1] : fg[i];
+          F0[i] = f0;
+          const H = Math.min(12, Math.floor(5000 / f0));
+          HN[i] = H;
+          for (let h = 1; h <= H; h++) {
+            HS[i][h - 1] = h === 1 ? j1 : findPeak(h * f0 * Math.sqrt(1 + 0.0004 * h * h), hTol[h]);
+            HW[i][h - 1] = (f0 + 52) / (h * f0 + 320);
+          }
+        }
+        let firstS = 0;
+        const used = new Uint8Array(NM);
+        for (let iter = 0; iter < maxIter; iter++) {
+          let bestS = 0, bestI = -1;
+          for (let i = 0; i < NM; i++) {
+            if (used[i]) continue;
+            let sal = 0;
+            const hs = HS[i], hw = HW[i];
+            for (let h = 0; h < HN[i]; h++) if (hs[h] >= 0) sal += hw[h] * pr[hs[h]];
+            if (J1[i] < 0 || pr[J1[i]] < 0.02) sal *= 0.35; // 必须有基频峰 (旋律音区)
+            if (sal > bestS) { bestS = sal; bestI = i; }
+          }
+          if (bestI < 0 || (iter > 0 && bestS < firstS * 0.22)) break;
+          if (iter === 0) firstS = bestS;
+          used[bestI] = 1;
+          picks.push({ midi: MIN_M + bestI, sal: bestS, f0Midi: aeHzToMidi(F0[bestI]) });
+          // 谱平滑扣除 (Klapuri)：每个谐波只扣除相邻谐波幅度均值，保留八度重叠音的残余能量
+          const hs = HS[bestI], H = HN[bestI];
+          const snap = [];
+          for (let h = 0; h < H; h++) snap.push(hs[h] >= 0 ? pr[hs[h]] : -1);
+          for (let h = 0; h < H; h++) {
+            const j = hs[h];
+            if (j < 0) continue;
+            let sum = snap[h], cnt = 1;
+            if (h > 0 && snap[h - 1] >= 0) { sum += snap[h - 1]; cnt++; }
+            if (h + 1 < H && snap[h + 1] >= 0) { sum += snap[h + 1]; cnt++; }
+            const smooth = sum / cnt;
+            pr[j] = h === 0 ? 0 : Math.max(0, pr[j] - Math.min(pr[j], smooth));
+          }
+        }
+        return { picks, first: firstS };
+      };
+    }
+
+    async function aeTranscribePoly(x, sr, opts, progress) {
+      const N = 2048, hop = Math.round(sr / 100), fps = sr / hop;
+      const nFrames = Math.max(0, Math.floor((x.length - N) / hop) + 1);
+      const MIN_M = opts.minMidi || 40, MAX_M = opts.maxMidi || 96, NM = MAX_M - MIN_M + 1;
+      const act = Array.from({ length: NM }, () => new Float32Array(nFrames));
+      const rawF = Array.from({ length: NM }, () => new Float32Array(nFrames));
+      const fund = Array.from({ length: NM }, () => new Float32Array(nFrames)); // 每个音高的基频峰幅度 (未扣除)，用于判断延音
+      const firstSal = new Float32Array(nFrames);
+      const analyze = aeMakeMultiF0(sr, N, MIN_M, MAX_M);
+      let lastYield = Date.now();
+      for (let t = 0; t < nFrames; t++) {
+        const r = analyze(x, t * hop, (mi, amp) => { fund[mi][t] = amp; });
+        for (const pk of r.picks) { act[pk.midi - MIN_M][t] = pk.sal; rawF[pk.midi - MIN_M][t] = pk.f0Midi; }
+        firstSal[t] = r.first;
+        if (Date.now() - lastYield > 80) { lastYield = Date.now(); if (progress && (await progress(0.85 * t / nFrames)) === false) return null; }
+      }
+      const timeOf = (t) => (t * hop + N / 2) / sr;
+
+      // 起音 (短窗通量)
+      const feats = aeFrameFeatures(x, sr, hop);
+      const onsetFrames = aePickOnsets(feats.flux, fps, 1.0);
+      // 短窗帧 t' 的中心 = t'*hop + 256，与长窗帧中心差 (N/2-256)/hop 帧
+      const shift = (N / 2 - 256) / hop;
+      const onsetTimes = onsetFrames.map(f => feats.time(f));
+      const fluxAt = (time) => { const k = Math.round((time - 256 / sr) * fps); return k >= 0 && k < feats.flux.length ? feats.flux[k] : 0; };
+
+      // 逐音高音符跟踪
+      const gThr = aePercentile(Array.from(firstSal).filter(v => v > 0), 0.9) * 0.08;
+      const notes = [];
+      const gap = 3, minLen = Math.round(0.05 * fps);
+      for (let i = 0; i < NM; i++) {
+        const a = act[i];
+        let t = 0;
+        while (t < nFrames) {
+          if (a[t] < gThr) { t++; continue; }
+          let e = t, miss = 0;
+          while (e + 1 < nFrames) {
+            if (a[e + 1] >= gThr * 0.6) { e++; miss = 0; } else if (miss < gap && e + 2 < nFrames) { e++; miss++; } else break;
+          }
+          e -= miss;
+          // 段内重新起音 (同音重复)：显著回升 + 附近存在起音
+          const segs = [t];
+          for (let k = t + minLen; k <= e - 2; k++) {
+            let lo = Infinity;
+            for (let q = Math.max(t, k - 8); q < k; q++) lo = Math.min(lo, a[q]);
+            let segMax = 0;
+            for (let q = segs[segs.length - 1]; q < k; q++) segMax = Math.max(segMax, a[q]);
+            if (a[k] > lo * 1.5 + gThr * 0.3 && a[k] >= 0.4 * segMax && a[k] >= a[k - 1] && k - segs[segs.length - 1] >= minLen) {
+              const tk = timeOf(k);
+              if (onsetTimes.some(o => Math.abs(o - tk) < 0.07)) segs.push(k);
+            }
+          }
+          segs.push(e + 1);
+          for (let s = 0; s + 1 < segs.length; s++) {
+            const sa = segs[s], sb = segs[s + 1];
+            if (sb - sa < minLen) continue;
+            let strength = 0, rs = 0, rc = 0;
+            for (let k = sa; k < Math.min(sb, sa + 12); k++) strength = Math.max(strength, a[k]);
+            for (let k = sa; k < sb; k++) if (rawF[i][k] > 0 && a[k] > 0) { rs += rawF[i][k]; rc++; }
+            let on = timeOf(sa) - 0.02;
+            // 吸附到最近的通量起音
+            let bestO = null, bd = 0.08;
+            for (const o of onsetTimes) { const dd = Math.abs(o - on); if (dd < bd && o < timeOf(sa) + 0.05) { bd = dd; bestO = o; } }
+            if (bestO !== null) on = bestO; else strength *= 0.6;
+            const lastN = notes[notes.length - 1];
+            if (lastN && lastN.midi === MIN_M + i && Math.abs(lastN.on - on) < 0.03) { lastN.off = timeOf(sb - 1) + 0.03; lastN.strength = Math.max(lastN.strength, strength); continue; }
+            // 延音判定用的"余音"结束点：更低阈值 (踏板/自然衰减时音符仍在发声)
+            let ring = sb - 1, miss2 = 0;
+            const nextStart = s + 2 < segs.length ? segs[s + 1] : nFrames;
+            while (ring + 1 < Math.min(nFrames, nextStart + (s + 2 < segs.length ? 0 : Math.round(3 * fps)))) {
+              if (a[ring + 1] >= gThr * 0.15) { ring++; miss2 = 0; } else if (miss2 < 6) { ring++; miss2++; } else break;
+            }
+            notes.push({ on, off: timeOf(sb - 1) + 0.03, ringOff: timeOf(ring - miss2) + 0.03, midi: MIN_M + i, raw: rc ? rs / rc : MIN_M + i, strength, hasOnset: bestO !== null, reStrike: s > 0 });
+          }
+          t = e + 1;
+        }
+        if (progress && i % 8 === 0 && (await progress(0.85 + 0.1 * i / NM)) === false) return null;
+      }
+      notes.sort((p, q) => p.on - q.on || q.midi - p.midi);
+      const ringing = (n, tm) => {
+        const row = fund[n.midi - MIN_M];
+        const f0 = Math.max(0, Math.round(fps * (n.on + 0.03) - N / 2 / hop)), f1 = Math.min(nFrames - 1, f0 + 10);
+        let att = 0; for (let k = f0; k <= f1; k++) att = Math.max(att, row[k]);
+        const k = Math.round(fps * tm - N / 2 / hop);
+        if (k < 0 || k >= nFrames || att <= 0) return false;
+        let v = 0; for (let q = Math.max(0, k - 1); q <= Math.min(nFrames - 1, k + 1); q++) v = Math.max(v, row[q]);
+        return v >= 0.3 * att; // 幅度^0.5 尺度下约 -21dB 以内仍视为延音
+      };
+      const melody = (opts.melody === 'skyline' ? aeSkyline : (n, o) => aeMelodyPost(aeMelodyDP(n, o), o))(notes, { ...opts, ringing });
+      const frames = [];
+      let mi = 0;
+      for (let t = 0; t < nFrames; t++) {
+        const tm = timeOf(t);
+        while (mi < melody.length && melody[mi].off < tm) mi++;
+        const n = melody[mi];
+        if (n && n.on <= tm && tm <= n.off) {
+          const r = rawF[n.midi - MIN_M][t];
+          frames.push({ time: tm, midi: n.midi, rawMidi: r > 0 ? r : n.midi, clarity: 0.9 });
+        } else frames.push({ time: tm, midi: -1, rawMidi: -1, clarity: 0 });
+      }
+      return { notes: melody, frames, flux: feats.flux, fps, timeOf: feats.time, onsetFrames, legato: true, polyNotes: notes.length };
+    }
+
+    // 高声部 (skyline) 主旋律：同一起音簇取最高的"足够响"的音；更高旋律音仍在延音且新音明显较弱/远低时视为内声部
+    function aeSkyline(notes, opts) {
+      if (!notes.length) return [];
+      const maxS = aePercentile(notes.map(n => n.strength), 0.95) || 1;
+      const mel = [];
+      let i = 0, lo = 0;
+      while (i < notes.length) {
+        const t0 = notes[i].on;
+        const group = [];
+        while (i < notes.length && notes[i].on - t0 <= 0.04) group.push(notes[i++]);
+        const gMax = Math.max(...group.map(n => n.strength));
+        // 局部 (±1s) 最强起音力度：旋律音不应比它弱太多
+        let localMax = 0;
+        for (let q = lo; q < notes.length && notes[q].on < t0 + 1.0; q++) {
+          if (notes[q].on < t0 - 1.0) { lo = q + 1; continue; }
+          if (notes[q].hasOnset !== false && notes[q].strength > localMax) localMax = notes[q].strength;
+        }
+        // 泛音判定：比某个正在发声 (同簇或此前仍在延音) 的较强音高 12/19/24/28 半音的弱音视为其谐波残余
+        const sounding = notes.filter(o => o.on <= t0 + 0.04 && Math.max(o.off, o.ringOff || 0) > t0 + 0.02 && o.on > t0 - 6);
+        // 早已发声的低音：新音若无起音或明显较弱才视为其谐波；同时起音的低音：较弱 (<0.6) 视为谐波
+        const isOvertone = (n) => sounding.some(o => o !== n && [12, 19, 24, 28].includes(n.midi - o.midi) &&
+          (o.on < t0 - 0.03 ? (n.hasOnset === false || n.strength < 0.5 * o.strength) : n.strength < 0.6 * o.strength));
+        // 同音延续中的"重新起音"若旁边 (±2 半音) 有更强的真正新音，多为邻音起音的频谱泄漏
+        const isLeak = (n) => n.reStrike && group.some(o => o !== n && !o.reStrike && Math.abs(o.midi - n.midi) <= 2 && o.strength > n.strength);
+        // 紧贴强音上方 1~3 半音的弱音：多为起音瞬态/拉伸泛音造成的虚假音
+        const isNeighborGhost = (n) => group.some(o => o !== n && n.midi - o.midi >= 1 && n.midi - o.midi <= 3 && n.strength < 0.45 * o.strength);
+        const cands = group.filter(n => n.strength >= Math.max(0.35 * gMax, 0.06 * maxS, 0.28 * localMax) && n.off - n.on >= 0.06 &&
+            (n.hasOnset !== false || n.strength >= 0.6 * maxS))
+          .filter(n => !isOvertone(n) && !isLeak(n) && !isNeighborGhost(n));
+        if (!cands.length) continue;
+        const top = cands.reduce((a, b) => (b.midi > a.midi ? b : a));
+        const prev = mel[mel.length - 1];
+        if (prev) {
+          const prevRing = Math.max(prev.off, prev.ringOff || 0) > top.on + 0.15 || (opts.ringing && opts.ringing(prev, top.on + 0.15));
+          // 上方旋律音仍在延音：下方新音若明显较弱 (或远低且不更强) 视为伴奏内声部；级进 (≤2 半音) 视为旋律
+          if (prevRing && top.midi < prev.midi - 2 && ((top.midi < prev.midi - 7 && top.strength < 1.2 * prev.strength) || top.strength < 0.75 * prev.strength)) continue;
+          if (prev.off > top.on) prev.off = top.on;
+          if (prev.midi === top.midi && top.on - prev.on < 0.06) continue;
+        }
+        mel.push({ on: top.on, off: top.off, ringOff: top.ringOff, midi: top.midi, raw: top.raw, conf: Math.min(1, top.strength / maxS), strength: top.strength, hasOnset: top.hasOnset });
+      }
+      return aeMelodyPost(mel, opts);
+    }
+
+    function aeMelodyPost(mel, opts) {
+      // 去除远低于局部旋律音区、或明显弱于局部旋律力度的伴奏音 (旋律休止时被误选的低音/内声部)
+      const out = mel.filter((n, k) => {
+        const nb = [], st = [];
+        for (let q = Math.max(0, k - 8); q <= Math.min(mel.length - 1, k + 8); q++) if (q !== k) { nb.push(mel[q].midi); st.push(mel[q].strength); }
+        if (nb.length < 4) return true;
+        nb.sort((a, b) => a - b); st.sort((a, b) => a - b);
+        const med = nb[Math.floor(nb.length / 2)];
+        const medS = st[Math.floor(st.length / 2)];
+        const p = mel[k - 1], q = mel[k + 1];
+        const localDip = p && q && n.midi < Math.min(p.midi, q.midi) - 2;
+        return n.midi >= med - 10 && !(localDip && n.strength < 0.42 * medS);
+      });
+      for (let k = 0; k < out.length; k++) {
+        const nx = out[k + 1];
+        const n = out[k];
+        n.off = Math.max(n.off, Math.min(n.ringOff || 0, n.on + 4));
+        // 基频仍在鸣响 (踏板/自然延音) 则延长到下一个旋律音
+        if (opts.ringing) {
+          const lim = nx ? nx.on : n.on + 4;
+          while (n.off + 0.05 < lim && opts.ringing(n, n.off + 0.05)) n.off += 0.05;
+        }
+        if (nx && n.off > nx.on) n.off = nx.on;
+      }
+      return out.filter(n => n.off - n.on >= 0.05);
+    }
+
+    // 主旋律动态规划 (Viterbi-beam)：在每个起音簇选择"换到某个新音"或"保持当前旋律音"，
+    // 代价 = 力度 (相对局部最强) + 偏好最高声部 + 音程连贯性 + 延音中的内声部惩罚
+    function aeMelodyDP(notes, opts) {
+      if (!notes.length) return [];
+      const maxS = aePercentile(notes.map(n => n.strength), 0.95) || 1;
+      const groups = [];
+      let i = 0, lo = 0;
+      while (i < notes.length) {
+        const t0 = notes[i].on;
+        const group = [];
+        while (i < notes.length && notes[i].on - t0 <= 0.04) group.push(notes[i++]);
+        const gMax = Math.max(...group.map(n => n.strength));
+        let localMax = 0;
+        for (let q = lo; q < notes.length && notes[q].on < t0 + 1.0; q++) {
+          if (notes[q].on < t0 - 1.0) { lo = q + 1; continue; }
+          if (notes[q].hasOnset !== false && notes[q].strength > localMax) localMax = notes[q].strength;
+        }
+        const sounding = notes.filter(o => o.on <= t0 + 0.04 && Math.max(o.off, o.ringOff || 0) > t0 + 0.02 && o.on > t0 - 6);
+        // 早已发声的低音：新音若无起音或明显较弱才视为其谐波；同时起音的低音：较弱 (<0.6) 视为谐波
+        const isOvertone = (n) => sounding.some(o => o !== n && [12, 19, 24, 28].includes(n.midi - o.midi) &&
+          (o.on < t0 - 0.03 ? (n.hasOnset === false || n.strength < 0.5 * o.strength) : n.strength < 0.6 * o.strength));
+        const isLeak = (n) => n.reStrike && group.some(o => o !== n && !o.reStrike && Math.abs(o.midi - n.midi) <= 2 && o.strength > n.strength);
+        const isGhost = (n) => group.some(o => o !== n && n.midi - o.midi >= 1 && n.midi - o.midi <= 3 && n.strength < 0.45 * o.strength);
+        const cands = group.filter(n => n.strength >= Math.max(0.25 * gMax, 0.06 * maxS, 0.2 * localMax) && n.off - n.on >= 0.06 &&
+            (n.hasOnset !== false || n.strength >= 0.6 * maxS))
+          .filter(n => !isOvertone(n) && !isLeak(n) && !isGhost(n));
+        if (cands.length) groups.push({ t: t0, cands, localMax: Math.max(localMax, gMax), top: Math.max(...cands.map(c => c.midi)) });
+      }
+      const ringAt = (p, t) => Math.max(p.off, p.ringOff || 0) > t + 0.15 || (opts.ringing ? opts.ringing(p, t + 0.15) : false);
+      let states = [{ cost: 0, note: null, chain: null }];
+      const BEAM = 24;
+      for (const g of groups) {
+        const next = new Map();
+        const put = (key, st) => { const o = next.get(key); if (!o || st.cost < o.cost) next.set(key, st); };
+        for (const st of states) {
+          const p = st.note;
+          const ring = p ? ringAt(p, g.t) : false;
+          // 保持当前旋律音 (本簇为伴奏/旋律休止)
+          if (p) {
+            let kc = ring ? 0.25 : 1.1;
+            const hi = g.cands.filter(c => c.midi > p.midi + 2).reduce((m, c) => Math.max(m, c.strength), 0);
+            if (hi >= 0.6 * p.strength) kc += 1.4;
+            // 旋律音区 (±2 半音) 出现明显的新起音 (含同音重复) 却不采纳，需付出代价
+            const near = g.cands.filter(c => Math.abs(c.midi - p.midi) <= 2).reduce((m, c) => Math.max(m, c.strength), 0);
+            if (near >= 0.5 * p.strength) kc += 1.2 * Math.min(1.5, near / p.strength);
+            // 与当前旋律音同音高的重新起音 (同音反复) 几乎必然属于旋律
+            if (g.cands.some(c => c.midi === p.midi && c.hasOnset !== false && c.strength >= 0.35 * p.strength)) kc += 1.5;
+            const below = g.cands.filter(c => c.midi < p.midi - 2 && c.midi >= p.midi - 5).reduce((m, c) => Math.max(m, c.strength), 0);
+            if (below >= 0.75 * p.strength) kc += 0.8 * Math.min(1.5, below / p.strength);
+            const strong = g.cands.reduce((m, c) => Math.max(m, c.strength), 0);
+            if (strong >= 1.3 * p.strength) kc += 0.8;
+            put(p, { cost: st.cost + kc, note: p, chain: st.chain });
+          }
+          for (const c of g.cands) {
+            // 力度代价：幅度比局部最强弱约 6dB 以内不扣分 (允许渐弱/弱奏乐句)
+            let e = Math.min(3, Math.max(0, -Math.log(Math.max(1e-3, c.strength / g.localMax)) - 0.35)) * 1.2 + 0.12 * (g.top - c.midi);
+            if (p) {
+              const d = Math.abs(c.midi - p.midi);
+              e += 0.07 * Math.max(0, d - 2) + (d > 12 ? 0.6 : 0);
+              if (ring && c.midi < p.midi - 2) e += c.strength < 0.75 * p.strength ? 1.0 : (c.strength < 0.9 * p.strength ? 0.4 : 0);
+            }
+            put(c, { cost: st.cost + e, note: c, chain: { note: c, prev: st.chain } });
+          }
+        }
+        states = Array.from(next.values()).sort((a, b) => a.cost - b.cost).slice(0, BEAM);
+      }
+      const best = states[0];
+      const picked = [];
+      for (let ch = best.chain; ch; ch = ch.prev) picked.push(ch.note);
+      picked.reverse();
+      return picked.map(top => ({ on: top.on, off: top.off, ringOff: top.ringOff, midi: top.midi, raw: top.raw, conf: Math.min(1, top.strength / maxS), strength: top.strength, hasOnset: top.hasOnset }));
+    }
+
+    // ---------- 速度 / 节拍估计 ----------
+    function aeEstimateTempo(notes, flux, fps, timeOf, opts = {}) {
+      if (notes.length < 4) return null;
+      const T = flux.length;
+      const env = new Float32Array(T);
+      // 旋律起音脉冲 + 通量包络 (去局部均值)
+      const fluxN = new Float32Array(T);
+      const w = Math.round(0.3 * fps);
+      let fmax = 1e-9;
+      for (let t = 0; t < T; t++) {
+        let s = 0, c = 0;
+        for (let k = Math.max(0, t - w); k <= Math.min(T - 1, t + w); k += 3) { s += flux[k]; c++; }
+        fluxN[t] = Math.max(0, flux[t] - s / c);
+        if (fluxN[t] > fmax) fmax = fluxN[t];
+      }
+      for (let t = 0; t < T; t++) env[t] = 0.5 * fluxN[t] / fmax;
+      const t0 = timeOf(0);
+      for (const n of notes) {
+        const c = Math.round((n.on - t0) * fps);
+        for (let k = -3; k <= 3; k++) if (c + k >= 0 && c + k < T) env[c + k] += Math.exp(-k * k / 4);
+      }
+      const acf = (lag) => {
+        let s = 0;
+        const L = Math.round(lag);
+        for (let t = 0; t + L < T; t++) s += env[t] * env[t + L];
+        const frac = lag - L;
+        if (frac > 0.01) { let s2 = 0; for (let t = 0; t + L + 1 < T; t++) s2 += env[t] * env[t + L + 1]; s = s * (1 - frac) + s2 * frac; }
+        return s;
+      };
+      let e0 = 0; for (let t = 0; t < T; t++) e0 += env[t] * env[t];
+      const scores = [];
+      for (let bpm = 50; bpm <= 200; bpm += 1) {
+        const lag = 60 / bpm * fps;
+        const a = (acf(lag) + 0.5 * acf(2 * lag) + 0.25 * acf(lag / 2)) / (e0 || 1);
+        const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / (opts.center || 96)) / 0.55, 2));
+        scores.push({ bpm, s: a * prior });
+      }
+      scores.sort((a, b) => b.s - a.s);
+      let bpm = scores[0].bpm;
+      // 相位相干精修：在 ±6% 内搜索使旋律起音最贴合八分音符网格的速度
+      const coherence = (b) => {
+        const P = 60 / b * 0.5;
+        let cr = 0, ci = 0, wsum = 0;
+        for (const n of notes) { const ph = 2 * Math.PI * n.on / P; const wt = n.strength ? Math.min(1, 0.5 + n.strength) : 1; cr += wt * Math.cos(ph); ci += wt * Math.sin(ph); wsum += wt; }
+        return { R: Math.hypot(cr, ci) / wsum, phase: Math.atan2(ci, cr) / (2 * Math.PI) * P };
+      };
+      let best = { bpm, R: -1, phase: 0 };
+      for (let b = bpm * 0.94; b <= bpm * 1.06; b += bpm * 0.0025) {
+        const c = coherence(b);
+        if (c.R > best.R) best = { bpm: b, R: c.R, phase: c.phase };
+      }
+      return { bpm: Math.round(best.bpm), exactBpm: best.bpm, phase: best.phase, coherence: best.R };
+    }
+
+    // ---------- 量化为简谱时值 (以起音间隔 IOI 为主，显著静音生成休止符) ----------
+    const AE_STD_BEATS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+    function aeQuantize(notes, bpm, phase, grid, legato) {
+      const spb = 60 / bpm, g = spb * grid;
+      const q = notes.map(n => Math.round((n.on - phase) / g));
+      for (let i = 1; i < q.length; i++) if (q[i] <= q[i - 1]) q[i] = q[i - 1] + 1;
+      const out = [];
+      const pushNote = (n, units, startQ) => {
+        let beats = units * grid;
+        const snap = (b) => { let best = AE_STD_BEATS[0]; for (const s of AE_STD_BEATS) if (s >= grid - 1e-9 && s <= b + 1e-9) best = s; return best; };
+        const nb = Math.max(grid, snap(beats));
+        out.push({ kind: 'note', n, beats: nb, startQ });
+        const rest = beats - nb;
+        if (rest >= grid - 1e-9) out.push({ kind: 'rest', beats: rest, startQ: startQ + nb / grid });
+      };
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        const ioiUnits = i + 1 < notes.length ? q[i + 1] - q[i] : Math.max(1, Math.round((n.off - n.on) / g));
+        let noteUnits = ioiUnits;
+        if (i + 1 < notes.length) {
+          const gapSec = notes[i + 1].on - n.off;
+          const restThr = legato ? Math.max(spb * 0.9, 0.35) : Math.max(g * 0.6, 0.15);
+          if (gapSec >= restThr) noteUnits = Math.min(ioiUnits - 1, Math.max(1, Math.round((n.off - n.on) / g)));
+        }
+        noteUnits = Math.max(1, Math.min(noteUnits, ioiUnits));
+        pushNote(n, noteUnits, q[i]);
+        if (ioiUnits > noteUnits) {
+          let r = (ioiUnits - noteUnits) * grid;
+          while (r > 1e-9) { const piece = Math.min(4, r); out.push({ kind: 'rest', beats: piece, startQ: q[i] + noteUnits }); r -= piece; }
+        }
+      }
+      return out;
+    }
+
+    // ---------- 主入口 (纯计算，不触碰 DOM，便于离线基准测试) ----------
+    async function transcribeAudioCore(channelData, sampleRate, opts = {}, progress = null) {
+      let mode = opts.sourceMode || 'auto';
+      const ds = aeDownsample(channelData, sampleRate);
+      let x = ds.data;
+      const sr = ds.sr;
+      let polyStat = null;
+      if (mode === 'auto') {
+        // 自动：多声部 (钢琴/伴奏乐器) 走多基频+主旋律提取，否则走单声部 pYIN
+        polyStat = aeEstimatePolyphony(aeFilter(x, aeBiquad('hp', 45, sr)), sr);
+        mode = polyStat.poly >= 0.5 ? 'instrument' : 'vocal';
+      }
+      // 去直流 + 低切 (人声模式 65Hz，保留男声低音哼唱；伴奏歌曲模式 120Hz)
+      x = aeFilter(x, aeBiquad('hp', mode === 'song_accompaniment' ? 120 : (mode === 'instrument' ? 45 : 65), sr));
+      let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+      if (peak > 0) { const g = 0.9 / peak; for (let i = 0; i < x.length; i++) x[i] *= g; }
+      const sens = opts.onsetSens || 'medium';
+      const dipDb = sens === 'high' ? 2.5 : (sens === 'low' ? 5.5 : 3.5);
+      let res;
+      if (mode === 'instrument') {
+        res = await aeTranscribePoly(x, sr, { minMidi: 40, maxMidi: 96 }, progress);
+      } else {
+        res = await aeTranscribeMono(x, sr, { minHz: mode === 'song_accompaniment' ? 110 : 62, dipDb }, progress);
+      }
+      if (!res) return null;
+      const notes = res.notes;
+      let tempo = null;
+      if (opts.autoTempo) tempo = aeEstimateTempo(notes, res.flux, res.fps, res.timeOf);
+      const bpm = tempo ? tempo.bpm : (opts.bpm || 108);
+      const exactBpm = tempo ? tempo.exactBpm : bpm;
+      let phase = tempo ? tempo.phase : 0;
+      let grid = opts.quantGrid || 0.5;
+      if (opts.autoGrid && tempo && notes.length >= 6) {
+        // 自动量化精度：较多音符落在八分音符网格的正中 (十六分音符位置) 时改用 1/4 拍网格
+        const P = 60 / exactBpm * 0.5;
+        let off = 0;
+        for (const n of notes) { const f = (((n.on - phase) / P) % 1 + 1) % 1; if (Math.abs(f - 0.5) < 0.17) off++; }
+        if (off >= Math.max(2, notes.length * 0.05)) grid = 0.25;
+      }
+      if (!tempo && notes.length) {
+        // 用户手动速度：以第一个音为网格起点
+        phase = notes[0].on;
+      }
+      const q = aeQuantize(notes, exactBpm, phase, grid, res.legato);
+      return { notes, quantized: q, bpm, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples: x, monoSampleRate: sr, version: AE_VERSION };
+    }
+
     function detectPitchYINCandidates(buffer, sampleRate, energy = 0.1) {
       const halfLen = Math.floor(buffer.length / 2);
       const minTau = Math.max(2, Math.floor(sampleRate / 1050)); // ~C6 (1046Hz)
@@ -1992,416 +2869,97 @@
       // 立体声统一混音为单声道
       const left = audioBuffer.getChannelData(0);
       const right = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : null;
-      const channelData = right
+      const channelDataFull = right
         ? Float32Array.from(left, (v, i) => (v + right[i]) * 0.5)
         : left;
-
-      // 支持解析完整音频时长（无截断，最大支持 10 分钟）
-      const maxSamples = Math.min(channelData.length, sampleRate * 600);
+      // 支持解析完整音频时长（最大 10 分钟）
+      const maxSamples = Math.min(channelDataFull.length, sampleRate * 600);
+      const channelData = channelDataFull.subarray(0, maxSamples);
       const totalDurationSec = (maxSamples / sampleRate).toFixed(1);
-      const frameSize = 2048;
-      const hopSize = 512; // ~11.6ms，高时间分辨率兼具高速分析
 
       const statusEl = document.getElementById('engineStatusIndicator');
       if (statusEl) statusEl.textContent = `全曲分析中 (0/${Math.round(totalDurationSec)}s)...`;
 
-      const sourceMode = document.getElementById('selectAudioSourceMode')?.value || 'vocal';
-      const bpLowHz = sourceMode === 'instrument' ? 65 : (sourceMode === 'song_accompaniment' ? 170 : 135);
-      const bpHighHz = sourceMode === 'instrument' ? 2200 : (sourceMode === 'song_accompaniment' ? 950 : 1150);
+      const sourceMode = document.getElementById('selectAudioSourceMode')?.value || 'auto';
+      const onsetSens = document.getElementById('selectOnsetSens')?.value || 'medium';
+      const keyIsAuto = document.getElementById('selectKey')?.value === 'AUTO';
 
-      // 1. 双通道预处理 (借鉴 pYIN & SuperFlux)：
-      // - filteredData (Pre-emphasis 高通): 专用于高频频谱通量 (Spectral Flux) 起音检测
-      // - pitchData (二阶 Butterworth 带通滤波): 按音源模式自动切换频段，抑制齿音、爆破音或背景伴奏
-      const filteredData = new Float32Array(maxSamples);
-      const pitchData = new Float32Array(maxSamples);
-      filteredData[0] = channelData[0];
-
-      const makeBiquad = (type, cutoffHz) => {
-        const w0 = 2 * Math.PI * Math.min(cutoffHz, sampleRate * 0.45) / sampleRate;
-        const cosW = Math.cos(w0);
-        const alpha = Math.sin(w0) / Math.SQRT2;
-        const a0 = 1 + alpha;
-        if (type === 'hpf') {
-          const b = (1 + cosW) * 0.5;
-          return { b0: b / a0, b1: -(1 + cosW) / a0, b2: b / a0, a1: (-2 * cosW) / a0, a2: (1 - alpha) / a0 };
-        }
-        const b = (1 - cosW) * 0.5;
-        return { b0: b / a0, b1: (1 - cosW) / a0, b2: b / a0, a1: (-2 * cosW) / a0, a2: (1 - alpha) / a0 };
+      const progress = async (frac) => {
+        if (runId !== STATE.analysisRunId) return false;
+        const pct = Math.round(frac * 100);
+        if (statusEl) statusEl.textContent = `全曲识别中 ${pct}% (${Math.round(frac * totalDurationSec)}s/${Math.round(totalDurationSec)}s)...`;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return runId === STATE.analysisRunId;
       };
-      const hpf = makeBiquad('hpf', bpLowHz);
-      const lpf = makeBiquad('lpf', bpHighHz);
-      let hx1 = 0, hx2 = 0, hy1 = 0, hy2 = 0;
-      let lx1 = 0, lx2 = 0, ly1 = 0, ly2 = 0;
 
-      for (let i = 0; i < maxSamples; i++) {
-        const x = channelData[i];
-        if (i > 0) filteredData[i] = x - 0.95 * channelData[i - 1];
-
-        const hy = hpf.b0 * x + hpf.b1 * hx1 + hpf.b2 * hx2 - hpf.a1 * hy1 - hpf.a2 * hy2;
-        hx2 = hx1; hx1 = x; hy2 = hy1; hy1 = hy;
-
-        const ly = lpf.b0 * hy + lpf.b1 * lx1 + lpf.b2 * lx2 - lpf.a1 * ly1 - lpf.a2 * ly2;
-        lx2 = lx1; lx1 = hy; ly2 = ly1; ly1 = ly;
-        pitchData[i] = ly;
-      }
-
-      // 2. 自适应噪声门限与分位底噪测算 (借鉴 Spotify Basic Pitch 噪声能量门控)
-      const frameEnergies = [];
-      for (let i = 0; i + frameSize < maxSamples; i += hopSize * 2) {
-        let sumSq = 0;
-        for (let j = 0; j < frameSize; j += 2) sumSq += channelData[i + j] * channelData[i + j];
-        frameEnergies.push(Math.sqrt((sumSq * 2) / frameSize));
-      }
-      frameEnergies.sort((a, b) => a - b);
-      const noiseFloor = frameEnergies[Math.floor(frameEnergies.length * 0.15)] || 0.002;
-      const medianEnergy = frameEnergies[Math.floor(frameEnergies.length * 0.5)] || 0.02;
-      const medianMult = sourceMode === 'song_accompaniment' ? 0.22 : (sourceMode === 'instrument' ? 0.10 : 0.14);
-      const silenceThreshold = Math.max(0.006, noiseFloor * 2.6, medianEnergy * medianMult);
-
-      const onsetSensVal = document.getElementById('selectOnsetSens')?.value || 'medium';
-      const onsetFactor = onsetSensVal === 'high' ? 1.18 : (onsetSensVal === 'low' ? 1.42 : 1.28);
-
-      // 3. 逐帧异步提取多候选音高、能量与复合起音特征
-      let prevRms = 0;
-      let prevHfRms = 0;
-      let lastOnsetTime = -1;
-      let lastProgressUpdate = Date.now();
-      const rawFrames = [];
-
-      for (let i = 0; i + frameSize < maxSamples; i += hopSize) {
-        if (runId !== STATE.analysisRunId) return;
-
-        const slice = channelData.subarray(i, i + frameSize);
-        const filtSlice = filteredData.subarray(i, i + frameSize);
-        const pitchSlice = pitchData.subarray(i, i + frameSize);
-        let sumSq = 0;
-        let filtSumSq = 0;
-        for (let j = 0; j < frameSize; j += 2) {
-          sumSq += slice[j] * slice[j];
-          filtSumSq += filtSlice[j] * filtSlice[j];
-        }
-        const rms = Math.sqrt((sumSq * 2) / frameSize);
-        const hfRms = Math.sqrt((filtSumSq * 2) / frameSize);
-        const time = i / sampleRate;
-
-        // 使用低通平滑后的波形提取 3~5 个候选音高，减少谐波毛刺与八度误判
-        const candidates = rms >= silenceThreshold ? detectPitchYINCandidates(pitchSlice, sampleRate, rms) : [];
-
-        // SuperFlux 思想：对比前 4 帧局部均值基线，抗轻微抖动
-        let localBaseRms = prevRms;
-        let localBaseHf = prevHfRms;
-        const histCount = Math.min(4, rawFrames.length);
-        if (histCount > 0) {
-          let sumR = 0, sumH = 0;
-          for (let k = rawFrames.length - histCount; k < rawFrames.length; k++) {
-            sumR += rawFrames[k].rms;
-            sumH += rawFrames[k].hfRms;
-          }
-          localBaseRms = sumR / histCount;
-          localBaseHf = sumH / histCount;
-        }
-
-        const energyDelta = Math.max(0, rms - localBaseRms);
-        const hfDelta = Math.max(0, hfRms - localBaseHf);
-        const isEnergyOnset = rms > silenceThreshold && rms > localBaseRms * onsetFactor && localBaseRms > 0.001;
-        const isFluxOnset = hfRms > localBaseHf * (onsetFactor * 1.10) && rms > silenceThreshold * 1.15;
-        const candidateOnset = isEnergyOnset || isFluxOnset;
-
-        rawFrames.push({
-          time,
-          rms,
-          energy: rms,
-          hfRms,
-          energyDelta,
-          hfDelta,
-          candidateOnset,
-          candidates
-        });
-
-        prevRms = rms;
-        prevHfRms = hfRms;
-
-        // 节流进度刷新 (每 120ms 一次，避免高频 DOM 回流与卡顿)
-        const now = Date.now();
-        if (now - lastProgressUpdate >= 120) {
-          lastProgressUpdate = now;
-          const curSec = Math.round(time);
-          const pct = Math.round((time / (maxSamples / sampleRate)) * 100);
-          if (statusEl) statusEl.textContent = `全曲识别中 ${pct}% (${curSec}s/${Math.round(totalDurationSec)}s)...`;
-          await new Promise(resolve => setTimeout(resolve, 0));
-        }
-      }
-
+      const result = await transcribeAudioCore(channelData, sampleRate, {
+        sourceMode,
+        onsetSens,
+        autoTempo: autoTempo || keyIsAuto,
+        autoGrid: autoTempo,
+        bpm: STATE.bpm,
+        quantGrid: STATE.quantGrid
+      }, progress);
+      if (!result || runId !== STATE.analysisRunId) return;
       if (statusEl) statusEl.textContent = 'AI 音律分析引擎已就绪';
 
-      // 4. 全局动态规划 / Viterbi 最优音高路径解码
-      const decodedPath = viterbiPitchTracking(rawFrames, silenceThreshold);
+      STATE.extractedMonoAudio = { samples: result.monoSamples, sampleRate: result.monoSampleRate, mode: result.mode };
 
-      // 5. 2~3 帧确认与音高突变起音加固 (过滤辅音、呼吸声与瞬时爆破杂音)
-      const onsetTimes = [];
-      const confirmedFrames = [];
-
-      for (let idx = 0; idx < rawFrames.length; idx++) {
-        const rf = rawFrames[idx];
-        const dec = decodedPath[idx];
-        let isOnset = false;
-
-        if (rf.candidateOnset && (rf.time - lastOnsetTime) >= 0.085) {
-          // 连续 2~3 帧持续发声确认 (过滤辅音、呼吸声与爆破音)
-          const hasSustain = (idx + 1 < rawFrames.length && rawFrames[idx + 1].rms >= silenceThreshold * 0.8) &&
-                             (idx + 2 < rawFrames.length && rawFrames[idx + 2].rms >= silenceThreshold * 0.7);
-          if (hasSustain) {
-            isOnset = true;
-            lastOnsetTime = rf.time;
-            onsetTimes.push(rf.time);
-          }
-        }
-
-        // 音高突变触发起音 (跨度 >= 0.85 个半音且下帧稳定，连唱半音级进也能精准拆解为新音符)
-        if (!isOnset && idx > 0 && dec.midi > 0 && decodedPath[idx - 1].midi > 0) {
-          const pitchDiff = Math.abs(dec.midi - decodedPath[idx - 1].midi);
-          const nextStable = idx + 1 >= decodedPath.length || Math.abs((decodedPath[idx + 1]?.midi || -1) - dec.midi) <= 0.5;
-          if (pitchDiff >= 0.85 && nextStable && (rf.time - lastOnsetTime) >= 0.08) {
-            isOnset = true;
-            lastOnsetTime = rf.time;
-            onsetTimes.push(rf.time);
-          }
-        }
-
-        confirmedFrames.push({
-          time: rf.time,
-          midi: dec.midi,
-          rawMidi: dec.rawMidi,
-          clarity: dec.clarity,
-          isOnset
-        });
-      }
-
-      // 6. 音高平滑 (静音帧 -1 绝不参与中值滤波，有声/无声状态独立维护)
-      const smoothed = confirmedFrames.map((f, idx) => {
-        if (f.midi <= 0 || idx < 2 || idx >= confirmedFrames.length - 2) return { ...f };
-        const window = [
-          confirmedFrames[idx - 2].midi,
-          confirmedFrames[idx - 1].midi,
-          f.midi,
-          confirmedFrames[idx + 1].midi,
-          confirmedFrames[idx + 2].midi
-        ].filter(m => m > 0).sort((a, b) => a - b);
-        if (window.length < 3) return { ...f };
-        return { ...f, midi: window[Math.floor(window.length / 2)] };
-      });
-
-      // 短暂微小静音填补 (限制 <= 3 帧约 35ms，且前后音高一致；前后音不同则不合并)
-      for (let i = 1; i < smoothed.length - 1; i++) {
-        if (smoothed[i].midi === -1 && smoothed[i - 1].midi > 0 && smoothed[i + 1].midi > 0) {
-          if (Math.abs(smoothed[i - 1].midi - smoothed[i + 1].midi) <= 0.8) {
-            smoothed[i].midi = smoothed[i - 1].midi;
-            smoothed[i].rawMidi = smoothed[i - 1].rawMidi;
-            smoothed[i].clarity = (smoothed[i - 1].clarity + smoothed[i + 1].clarity) * 0.5;
-          }
+      // 新文件自动选择了十六分音符量化：同步界面按钮状态 (不触发重新分析)
+      if (result.grid !== STATE.quantGrid) {
+        STATE.quantGrid = result.grid;
+        const q8 = document.getElementById('quant8');
+        const q16 = document.getElementById('quant16');
+        if (q8 && q16) {
+          const on = 'py-1 text-xs font-semibold rounded-lg bg-white text-indigo-600 shadow-2xs cursor-pointer';
+          const off = 'py-1 text-xs font-semibold rounded-lg text-slate-600 cursor-pointer';
+          q8.className = result.grid === 0.5 ? on : off;
+          q16.className = result.grid === 0.5 ? off : on;
         }
       }
 
-      // 7. 统一节拍网格量化 (Beat Grid Quantization)
-      // 估计 BPM: 从相邻起音间隔 IOI 测算
-      if (onsetTimes.length >= 4 && (autoTempo || document.getElementById('selectKey')?.value === 'AUTO')) {
-        const iois = [];
-        for (let i = 1; i < onsetTimes.length; i++) {
-          const dt = onsetTimes[i] - onsetTimes[i - 1];
-          if (dt >= 0.18 && dt <= 1.8) iois.push(dt);
-        }
-        if (iois.length >= 3) {
-          iois.sort((a, b) => a - b);
-          const medianIoi = iois[Math.floor(iois.length / 2)];
-          let estBpm = Math.round(60 / medianIoi);
-          while (estBpm < 68) estBpm *= 2;
-          while (estBpm > 165) estBpm = Math.round(estBpm / 2);
-          if (estBpm >= 60 && estBpm <= 180) {
-            STATE.bpm = estBpm;
-            const sliderBpm = document.getElementById('sliderBpm');
-            if (sliderBpm) sliderBpm.value = estBpm;
-            onBpmInput(estBpm);
-          }
-        }
+      if (result.tempo && result.bpm >= 40 && result.bpm <= 220) {
+        STATE.bpm = result.bpm;
+        const sliderBpm = document.getElementById('sliderBpm');
+        if (sliderBpm) sliderBpm.value = result.bpm;
+        onBpmInput(result.bpm);
       }
 
-      const secPerBeat = 60 / STATE.bpm;
-      const gridStepSec = secPerBeat * STATE.quantGrid;
-
-      // 提取音符段 (以 Onset 和发声/静音切换为界，保留半音级进)
-      const segments = [];
-      let curSeg = null;
-
-      for (let i = 0; i < smoothed.length; i++) {
-        const f = smoothed[i];
-        if (!curSeg) {
-          curSeg = {
-            midi: f.midi,
-            rawMidi: f.rawMidi,
-            rawMidis: f.rawMidi > 0 ? [f.rawMidi] : [],
-            startTime: f.time,
-            endTime: f.time + (hopSize / sampleRate),
-            clarities: [f.clarity],
-            hasOnset: f.isOnset
-          };
-        } else {
-          const isSameState = (curSeg.midi === -1 && f.midi === -1) ||
-                              (curSeg.midi > 0 && f.midi > 0 && curSeg.midi === f.midi && !f.isOnset);
-          if (isSameState) {
-            curSeg.endTime = f.time + (hopSize / sampleRate);
-            curSeg.clarities.push(f.clarity);
-            if (f.rawMidi > 0) curSeg.rawMidis.push(f.rawMidi);
-          } else {
-            segments.push(curSeg);
-            curSeg = {
-              midi: f.midi,
-              rawMidi: f.rawMidi,
-              rawMidis: f.rawMidi > 0 ? [f.rawMidi] : [],
-              startTime: f.time,
-              endTime: f.time + (hopSize / sampleRate),
-              clarities: [f.clarity],
-              hasOnset: f.isOnset
-            };
+      const quantizedNotes = [];
+      const activeScaleMode = keyIsAuto ? 'chromatic' : STATE.scaleMode;
+      const secPerBeat = 60 / (result.tempo ? result.tempo.exactBpm : STATE.bpm);
+      for (const item of result.quantized) {
+        if (item.kind === 'rest') {
+          const last = quantizedNotes[quantizedNotes.length - 1];
+          if (!last) continue; // 不以休止符开头
+          if (last.isRest && last.duration + item.beats <= 4) {
+            last.duration += item.beats;
+            last.endTime += item.beats * secPerBeat;
+            continue;
           }
-        }
-      }
-      if (curSeg) segments.push(curSeg);
-
-      // 7.1 合并夹在稳定音符之间的极短咬字滑音/过渡碎音 (< 85ms)
-      const mergedSegments = [];
-      for (let idx = 0; idx < segments.length; idx++) {
-        const seg = segments[idx];
-        const dur = seg.endTime - seg.startTime;
-        const prev = mergedSegments[mergedSegments.length - 1];
-        const next = idx + 1 < segments.length ? segments[idx + 1] : null;
-
-        if (seg.midi > 0 && dur < 0.085 && prev && prev.midi > 0 && next && next.midi > 0) {
-          // 归并到音高更接近或持续更长的一侧，避免切出碎片音符
-          const distPrev = Math.abs(seg.midi - prev.midi);
-          const distNext = Math.abs(seg.midi - next.midi);
-          if (distPrev <= distNext) {
-            prev.endTime = seg.endTime;
-            prev.clarities.push(...seg.clarities);
-            prev.rawMidis.push(...seg.rawMidis);
-          } else {
-            next.startTime = seg.startTime;
-            next.clarities = [...seg.clarities, ...next.clarities];
-            next.rawMidis = [...seg.rawMidis, ...next.rawMidis];
-          }
+          const startTime = last.isRest ? last.endTime : (last.startTime + last.duration * secPerBeat);
+          quantizedNotes.push({
+            midi: 0, duration: item.beats, isRest: true, confidence: 0.95,
+            startTime, endTime: startTime + item.beats * secPerBeat,
+            pitchConfidence: 1.0, onsetConfidence: 1.0
+          });
           continue;
         }
-        mergedSegments.push(seg);
-      }
-
-      // 7.2 使用段内清晰度加权中位数重新定音高，消除起音滑音与尾音抖动偏差
-      for (const seg of mergedSegments) {
-        if (seg.midi > 0 && seg.rawMidis && seg.rawMidis.length > 0) {
-          const trim = seg.rawMidis.length >= 4 ? 1 : 0;
-          const pairs = [];
-          for (let k = trim; k < seg.rawMidis.length - trim; k++) {
-            const rm = seg.rawMidis[k];
-            const w = Math.max(0.1, seg.clarities[k] || 0.5);
-            if (rm > 0) pairs.push({ rm, w });
-          }
-          if (pairs.length > 0) {
-            pairs.sort((a, b) => a.rm - b.rm);
-            const halfW = pairs.reduce((s, p) => s + p.w, 0) * 0.5;
-            let accW = 0;
-            let medRaw = pairs[Math.floor(pairs.length / 2)].rm;
-            for (const p of pairs) {
-              accW += p.w;
-              if (accW >= halfW) { medRaw = p.rm; break; }
-            }
-            seg.rawMidi = medRaw;
-            seg.midi = Math.round(medRaw);
-          }
-        }
-      }
-
-      // 量化到绝对节拍网格，并吸附到乐理标准时值，消除累积时值漂移与怪异拍数
-      const quantizedNotes = [];
-      let lastEndTick = 0;
-      const standardBeats = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
-
-      for (const seg of mergedSegments) {
-        const dur = seg.endTime - seg.startTime;
-        if (dur < 0.065) continue;
-
-        const startTick = Math.round(seg.startTime / gridStepSec);
-        const endTick = Math.max(startTick + 1, Math.round(seg.endTime / gridStepSec));
-        const rawDurationBeats = (endTick - startTick) * STATE.quantGrid;
-
-        let durationBeats = rawDurationBeats;
-        let minBeatDiff = Infinity;
-        for (const sb of standardBeats) {
-          if (sb < STATE.quantGrid) continue;
-          const diff = Math.abs(rawDurationBeats - sb);
-          if (diff < minBeatDiff) {
-            minBeatDiff = diff;
-            durationBeats = sb;
-          }
-        }
-
-        // 自动补齐节拍间隙休止符
-        if (quantizedNotes.length > 0 && startTick > lastEndTick) {
-          const restBeats = (startTick - lastEndTick) * STATE.quantGrid;
-          if (restBeats >= STATE.quantGrid) {
-            quantizedNotes.push({
-              midi: 0,
-              duration: restBeats,
-              isRest: true,
-              confidence: 0.95,
-              startTime: lastEndTick * gridStepSec,
-              endTime: startTick * gridStepSec,
-              pitchConfidence: 1.0,
-              onsetConfidence: 1.0
-            });
-          }
-        }
-
-        const avgClarity = seg.clarities.reduce((a, b) => a + b, 0) / Math.max(1, seg.clarities.length);
-        const pitchConfidence = Math.round(Math.max(0.2, Math.min(1.0, avgClarity)) * 100) / 100;
-        const onsetConfidence = seg.hasOnset ? 0.95 : 0.75;
-        const noteConfidence = Math.round((pitchConfidence * 0.65 + onsetConfidence * 0.35) * 100) / 100;
-
-        if (seg.midi === -1) {
-          if (quantizedNotes.length > 0 && durationBeats >= STATE.quantGrid) {
-            const lastNote = quantizedNotes[quantizedNotes.length - 1];
-            if (lastNote.isRest) {
-              lastNote.duration = Math.min(4, lastNote.duration + durationBeats);
-              lastNote.endTime = seg.endTime;
-            } else {
-              quantizedNotes.push({
-                midi: 0,
-                duration: durationBeats,
-                isRest: true,
-                confidence: 0.92,
-                startTime: seg.startTime,
-                endTime: seg.endTime,
-                pitchConfidence: 1.0,
-                onsetConfidence: 1.0
-              });
-            }
-          }
-        } else {
-          // 调式吸附 (保留 rawMidi 用于 AUTO 定调后的二次精确吸附)
-          const rawM = seg.rawMidi > 0 ? seg.rawMidi : seg.midi;
-          const activeScaleMode = document.getElementById('selectKey')?.value === 'AUTO' ? 'chromatic' : STATE.scaleMode;
-          const snappedMidi = snapPitchToScale(rawM, STATE.key, activeScaleMode);
-
-          quantizedNotes.push({
-            midi: snappedMidi,
-            rawMidi: rawM,
-            duration: durationBeats,
-            isRest: false,
-            confidence: noteConfidence,
-            startTime: seg.startTime,
-            endTime: seg.endTime,
-            pitchConfidence,
-            onsetConfidence
-          });
-        }
-        lastEndTick = endTick;
+        const n = item.n;
+        const rawM = n.raw > 0 ? n.raw : n.midi;
+        const pitchConfidence = Math.round(Math.max(0.2, Math.min(1.0, n.conf || 0.8)) * 100) / 100;
+        const onsetConfidence = n.hasOnset === false ? 0.75 : 0.95;
+        quantizedNotes.push({
+          midi: snapPitchToScale(rawM, STATE.key, activeScaleMode),
+          rawMidi: rawM,
+          duration: item.beats,
+          isRest: false,
+          confidence: Math.round((pitchConfidence * 0.65 + onsetConfidence * 0.35) * 100) / 100,
+          startTime: n.on,
+          endTime: n.off,
+          pitchConfidence,
+          onsetConfidence
+        });
       }
 
       while (quantizedNotes.length > 0 && quantizedNotes[quantizedNotes.length - 1].isRest) {
@@ -2409,7 +2967,7 @@
       }
 
       if (quantizedNotes.length === 0) {
-        showToast('未能捕捉到清晰的单音旋律，请贴近麦克风或点击内置示例测试', 'warning');
+        showToast('未能捕捉到清晰的旋律，请贴近麦克风、切换音源模式或点击内置示例测试', 'warning');
         return;
       }
 
@@ -2417,14 +2975,14 @@
 
       // 存储用于 Piano Roll 可视化绘制的完整全曲数据
       STATE.pitchContourData = {
-        frames: smoothed,
-        onsets: onsetTimes,
+        frames: result.frames,
+        onsets: result.onsets,
         notes: quantizedNotes,
         duration: maxSamples / sampleRate
       };
       drawPitchContourCanvas();
 
-      if (document.getElementById('selectKey')?.value === 'AUTO') {
+      if (keyIsAuto) {
         STATE.key = detectBestKey(STATE.notes);
         // AUTO 定调完成后，按用户选择的调式对音符执行二次校准吸附，消除跑调临时升降号
         if (STATE.scaleMode !== 'chromatic') {
@@ -2439,7 +2997,8 @@
       updateHeaderLabels();
       renderJianpuScore();
       syncRawTextFromNotes();
-      showToast(`全曲识别完成！共解析 ${STATE.notes.length} 个音符 (${totalDurationSec}s，调性: 1=${STATE.key})`, 'success');
+      const modeLabel = result.mode === 'instrument' ? '多声部/乐器主旋律' : (result.mode === 'song_accompaniment' ? '带伴奏人声' : '单声部人声/哼唱');
+      showToast(`全曲识别完成！共解析 ${STATE.notes.length} 个音符 (${totalDurationSec}s，${sourceMode === 'auto' ? '自动识别为' : ''}${modeLabel}，调性: 1=${STATE.key}，${STATE.bpm} BPM)`, 'success');
     }
 
     function stopExtractedMonoPreview() {
@@ -2633,26 +3192,37 @@
 
     // 调性自动评估
     function detectBestKey(notes) {
-      const pitchClassCounts = new Array(12).fill(0);
-      for (const n of notes) {
-        if (!n.isRest && n.midi > 0) {
-          pitchClassCounts[n.midi % 12] += n.duration;
-        }
+      // 简谱 1=X 即调号：优先选择让调外音 (临时升降号) 时值最少的大调，
+      // 再用 Krumhansl 大调/关系小调轮廓 + 首尾音主音权重打破平局。
+      const pc = new Array(12).fill(0);
+      const real = notes.filter(n => !n.isRest && n.midi > 0);
+      if (!real.length) return 'C';
+      let total = 0;
+      for (const n of real) {
+        const w = Math.max(0.25, Math.min(4, n.duration || 1));
+        pc[((n.midi % 12) + 12) % 12] += w;
+        total += w;
       }
-
-      let bestKey = 'C';
-      let bestScore = -Infinity;
-
+      const MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+      const corr = (prof, root) => {
+        let mx = 0, my = 0;
+        for (let i = 0; i < 12; i++) { mx += prof[i]; my += pc[(root + i) % 12]; }
+        mx /= 12; my /= 12;
+        let sxy = 0, sxx = 0, syy = 0;
+        for (let i = 0; i < 12; i++) { const a = prof[i] - mx, b = pc[(root + i) % 12] - my; sxy += a * b; sxx += a * a; syy += b * b; }
+        return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+      };
+      const lastPc = ((real[real.length - 1].midi % 12) + 12) % 12;
+      const scale = [0, 2, 4, 5, 7, 9, 11];
+      let bestKey = 'C', bestScore = -Infinity;
       for (const [keyName, baseMidi] of Object.entries(KEY_BASE_MIDI)) {
         const root = baseMidi % 12;
-        let score = 0;
-        for (let i = 0; i < 12; i++) {
-          score += pitchClassCounts[(root + i) % 12] * MAJOR_PROFILE[i];
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          bestKey = keyName;
-        }
+        let outside = 0;
+        for (let i = 0; i < 12; i++) if (!scale.includes(i)) outside += pc[(root + i) % 12];
+        const tonal = Math.max(corr(MAJOR_PROFILE, root), corr(MINOR, (root + 9) % 12));
+        const endsHome = (lastPc === root || lastPc === (root + 9) % 12) ? 0.04 : 0;
+        const score = -2.5 * outside / total + 0.5 * tonal + endsHome;
+        if (score > bestScore) { bestScore = score; bestKey = keyName; }
       }
       return bestKey;
     }
