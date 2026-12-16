@@ -79,7 +79,15 @@ jianpu-studio/
 ### 核心算法与技术栈
 - **UI & 动效**：Tailwind CSS + 现代艺术渐变流体光晕设计
 - **音频分析**：Web Audio API + YIN 差分算法 + 抛物线插值 + 连续帧上下文平滑
-- **图像识别 (OMR)**：HTML5 Canvas 图像分析 + Otsu 二值化 + 游程统计 + 椭圆形态学
+- **图像识别 (OMR v5)**：按线距自适应缩放 → Otsu 二值化 (光照不均时 Bradley) → 倾斜校正 → 长水平游程谱线检测 (缺线插值) → 垂直游程去谱线 → 腐蚀提取实心符头 / 椭圆内腔提取空心符头 → 符干 + 加线验证 (过滤文字、力度、连线) → 谱号 (高/低/中音) 与调号 (♯/♭ 个数，多行表决) → 临时记号 (♯ ♭ ♮，小节内延续) → 按符杠厚度计数时值 (八分/十六分/三十二分)、附点
+
+### OMR 精度基准 (开发者)
+```bash
+npm i canvas                                   # 仅基准测试需要，可装在仓库外并设置 NODE_PATH
+node tools/test_omr_synthetic.js               # 合成乐谱回归测试 (谱号/调号/符杠/临时记号/加线/高低分辨率)
+node tools/omr_bench.js <乐谱图片> tools/omr_groundtruth/bach_bwv1007_prelude_A.json --verbose
+```
+`tools/omr_groundtruth/` 只保存手工标注的音高/时值答案，乐谱图片本身有版权，不放进仓库。
 - **声音合成**：Web Audio API `OscillatorNode` + `GainNode` 包络合成
 
 ---
