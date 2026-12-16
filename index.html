@@ -4204,6 +4204,26 @@
           const step = Math.round(stepF);
           const stem = stemInfo(hd);
           const hasStem = stem.len >= s * 2.0;
+          // v6：照片/模糊图里二分音符的白心会被糊满、二值化后看起来是实心。用灰度判别：符头中心明显比墨色浅 → 空心
+          if (!hd.hollow && opts.gray && hasStem) {
+            const g = opts.gray;
+            const cx = hd.cx, cy = hd.cy, ax = (hd.x1 - hd.x0 + 1) / 2, ay = (hd.y1 - hd.y0 + 1) / 2;
+            const inner = [], all = [], paper = [];
+            for (let y = Math.round(cy - ay * 1.6); y <= Math.round(cy + ay * 1.6); y++) for (let x = Math.round(cx - ax * 1.6); x <= Math.round(cx + ax * 1.6); x++) {
+              if (y < 0 || y >= h || x < 0 || x >= w) continue;
+              const dx = (x - cx) / ax, dy = (y - cy) / ay, r2 = dx * dx + dy * dy;
+              const v = g[y * w + x];
+              if (r2 <= 0.12) inner.push(v);
+              if (r2 <= 1) all.push(v);
+              else if (!binary[y * w + x]) paper.push(v);
+            }
+            if (inner.length >= 3 && all.length > 10 && paper.length > 10) {
+              all.sort((a, b) => a - b); paper.sort((a, b) => a - b);
+              const ink = all[Math.floor(all.length * 0.1)], pap = paper[Math.floor(paper.length * 0.5)];
+              const inn = inner.reduce((a, b) => a + b, 0) / inner.length;
+              if (pap - ink > 40 && inn - ink > (pap - ink) * 0.38) { hd.hollow = true; hd.grayHollow = true; }
+            }
+          }
           // ♯/♮ 的竖笔在“伪符头”上下两端都明显伸出；真实符干只朝一个方向
           if (hasStem) {
             let up = 0, dn = 0;
@@ -4719,7 +4739,7 @@
       const binRes = omrBinarize(gray, w, h, sens);
       binary = binRes.binary;
       const userClefMode = document.querySelector('input[name="clefType"]:checked')?.value || 'auto';
-      const omr = omrAnalyzeBinary(binary, w, h, { soft: binRes.soft, clefMode: userClefMode });
+      const omr = omrAnalyzeBinary(binary, w, h, { soft: binRes.soft, clefMode: userClefMode, gray });
 
       if (!omr.staves.length) {
         showToast('未能自动检测到标准五线谱横线，请确认图片平整或使用高灵敏模式', 'warning');
