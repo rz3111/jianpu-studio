@@ -17,7 +17,7 @@
   - 支持麦克风实时清唱录音或上传 MP3 / WAV / M4A / FLAC 音频。
   - **前置预加重滤波与自适应底噪门限 (借鉴 Spotify Basic Pitch 噪声能量控制)**：自动滤除麦克风直流偏置、低频喷麦爆音与环境底噪，避免微弱杂音产生虚假碎音符。
   - 动态全景音频波形（Waveform）与音高水流谱（Pitch Contour / Piano-Roll）。
-  - 内置基于改进型 **YIN / pYIN** 差分算法的高精度单音检测与八度跳变抑制。
+  - **音频引擎 v6**：音源自动识别（单声部人声/哼唱 vs 钢琴等多声部）。单声部用 **pYIN 概率阈值 + HMM/Viterbi**（首谷底选择，根治低八度误判，滑音/颤音迟滞分段）；多声部用 **STFT 谱峰迭代多基频估计 (Klapuri 谐波加权 + 谱平滑扣除)** → 逐音高音符跟踪 → **动态规划主旋律 (高声部) 提取**。速度由自相关 + 相位相干估计，按起音间隔 (IOI) 量化为简谱时值，调号按“临时记号最少 + 调性轮廓”判定。
   - **标准乐理分级量化 (Adaptive Quantization)**：智能匹配四分音符、八分音符、十六分音符、附点音符与整洁休止符合并，旋律更规整地道。
   - **智能调式吸附（Scale Snapping）**：自动将歌唱微弱偏音吸附到自然大调或中国五声音阶，消除跑调带来的杂音。
   - **智能 BPM 速度测算**：根据起音间隔自动估算合理曲速。
@@ -78,7 +78,7 @@ jianpu-studio/
 
 ### 核心算法与技术栈
 - **UI & 动效**：Tailwind CSS + 现代艺术渐变流体光晕设计
-- **音频分析**：Web Audio API + YIN 差分算法 + 抛物线插值 + 连续帧上下文平滑
+- **音频分析 (v6)**：pYIN + Viterbi (单声部) / STFT 多基频 + 旋律动态规划 (多声部) + 频谱通量起音 + 自相关速度估计，全部纯前端 JS
 - **图像识别 (OMR v5)**：按线距自适应缩放 → Otsu 二值化 (光照不均时 Bradley) → 倾斜校正 → 长水平游程谱线检测 (缺线插值) → 垂直游程去谱线 → 腐蚀提取实心符头 / 椭圆内腔提取空心符头 → 符干 + 加线验证 (过滤文字、力度、连线) → 谱号 (高/低/中音) 与调号 (♯/♭ 个数，多行表决) → 临时记号 (♯ ♭ ♮，小节内延续) → 按符杠厚度计数时值 (八分/十六分/三十二分)、附点
 
 ### OMR 精度基准 (开发者)
@@ -89,6 +89,15 @@ node tools/omr_bench.js <乐谱图片> tools/omr_groundtruth/bach_bwv1007_prelud
 ```
 `tools/omr_groundtruth/` 只保存手工标注的音高/时值答案，乐谱图片本身有版权，不放进仓库。
 - **声音合成**：Web Audio API `OscillatorNode` + `GainNode` 包络合成
+
+### 音频转谱精度基准 (开发者)
+```bash
+node tools/test_audio_engine.js                # 合成音频回归测试 (正弦/人声颤音滑音/嘈杂哼唱/钢琴+伴奏)
+node tools/audio_bench.js [--mode auto]        # 逐例输出音符 F1、八度错误率、旋律准确率、速度/调性、时值与整谱准确率
+JIANPU_PIANO_SAMPLES=<Salamander 钢琴采样目录> node tools/audio_bench.js   # 追加真实钢琴音色用例
+node tools/audio_bench.js --audio song.mp3 --ref song.ref.json --mode auto   # 真实录音 (参考答案可由 tools/audio_ref_melody.py 近似生成)
+```
+真实录音与由其生成的参考旋律可能涉及版权，不放进仓库。
 
 ---
 
