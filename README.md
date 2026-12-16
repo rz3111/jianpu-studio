@@ -6,11 +6,25 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Pure Frontend](https://img.shields.io/badge/Stack-Pure%20HTML%2FJS%2FCSS-emerald.svg)](index.html)
 [![Web Audio API](https://img.shields.io/badge/Web%20Audio-Powered-indigo.svg)](index.html)
-[![Version](https://img.shields.io/badge/version-v2.1-violet.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v2.2-violet.svg)](CHANGELOG.md)
 
 **简谱工坊 (Jianpu Studio)** 是一款专为中国音乐爱好者、民乐演奏者、流行弹唱歌手与音乐教师打造的现代开源音乐转谱工作站。无需安装复杂环境、无需后端服务器，一个 HTML 单文件在浏览器中即可运行。
 
-### 🆕 v2.1：识别准确率大升级（2026-12-16）
+### 🆕 v2.2：带伴奏歌曲人声识别 + 高精度模式（2026-12-16）
+
+- **带伴奏歌曲**：立体声中置提取 + 人声旋律跟踪，自动识别区分清唱 / 带伴奏歌曲 / 钢琴。
+- **🧠 高精度模式（可选）**：浏览器内 AI 人声分离（Spleeter），真实歌曲人声旋律 F1 再提升；单声道 / 现场录音会提示开启。
+- **五线谱**：谱线上的二分音符不再丢失；谱号默认「自动」。
+
+| 测试 | 旧版 | v2.1 | v2.2 |
+|---|---|---|---|
+| 五线谱：真实印刷钢琴谱（41 小节，二分音符多），旋律音高 F1 | – | 96.2% | **99.3%** |
+| 音频：16 个标准答案用例，音符 F1 | 52% | 96.5% | **96.5%** |
+| 音频：5 首合成带伴奏歌曲，音符 F1（标准 / 高精度模式） | – | 9.4% | **57.1% / 81.5%** |
+| 音频：真实带伴奏流行歌曲人声旋律 F1（标准 / 高精度，近似参考） | 14% | 22% | **40% / 55%** |
+| 音频：真实现场录音（双单声道）人声旋律 F1（标准 / 高精度，近似参考） | – | – | 24% / **38.5%** |
+
+### v2.1：识别准确率大升级（2026-12-16）
 
 | 测试 | 旧版 | v2.1 |
 |---|---|---|
@@ -19,8 +33,8 @@
 | 五线谱：休止符 / 拍号 / 三连音 / 大谱表 6 首测试曲（清晰图，音高+时值） | 31–95% | **97–100%** |
 | 音频：16 个标准答案用例，音符 F1 | 52% | **96%** |
 | 音频：八度错误率 | 12% | **0%** |
-| 音频：真实钢琴独奏主旋律 F1（近似参考） | 0% | **71%**（v7：75%） |
-| 音频：真实带伴奏流行歌曲人声旋律 F1（近似参考） | 14% | 22%（v7：**40%**） |
+| 音频：真实钢琴独奏主旋律 F1（近似参考） | 0% | **71%**（v2.2：75%） |
+| 音频：真实带伴奏流行歌曲人声旋律 F1（近似参考） | 14% | 22%（v2.2：**40%**） |
 
 完整说明见 [CHANGELOG](CHANGELOG.md)。
 
@@ -33,7 +47,7 @@
   - **前置预加重滤波与自适应底噪门限 (借鉴 Spotify Basic Pitch 噪声能量控制)**：自动滤除麦克风直流偏置、低频喷麦爆音与环境底噪，避免微弱杂音产生虚假碎音符。
   - 动态全景音频波形（Waveform）与音高水流谱（Pitch Contour / Piano-Roll）。
   - **音频引擎 v7**：音源自动三分类（清唱/哼唱、带伴奏歌曲、钢琴等多声部）。**带伴奏歌曲**用立体声中置提取 + 人声频段谐波显著性 + 人声活动检测（前奏/间奏不出音）+ Viterbi 人声主旋律跟踪。单声部用 **pYIN 概率阈值 + HMM/Viterbi**（首谷底选择，根治低八度误判，滑音/颤音迟滞分段）；多声部用 **STFT 谱峰迭代多基频估计 (Klapuri 谐波加权 + 谱平滑扣除)** → 逐音高音符跟踪 → **动态规划主旋律 (高声部) 提取**。速度由自相关 + 相位相干估计，按起音间隔 (IOI) 量化为简谱时值，调号按“临时记号最少 + 调性轮廓”判定。
-  - **🧠 高精度模式（可选，默认关闭）**：带伴奏歌曲先在浏览器内用 AI 人声分离模型（Spleeter 2stems ONNX + onnxruntime-web，首次从 CDN 下载约 54MB 并缓存）分离人声再识别；真实歌曲音符 F1 40% → 53%。
+  - **🧠 高精度模式（可选，默认关闭）**：带伴奏歌曲先在浏览器内用 AI 人声分离模型（Spleeter 2stems ONNX + onnxruntime-web，首次从 CDN 下载约 54MB 并缓存）分离人声再识别；真实歌曲音符 F1 40% → 55%。单声道 / 左右声道相同的录音（如现场录音）会在识别后提示开启（不会自动开启）。
   - **标准乐理分级量化 (Adaptive Quantization)**：智能匹配四分音符、八分音符、十六分音符、附点音符与整洁休止符合并，旋律更规整地道。
   - **智能调式吸附（Scale Snapping）**：自动将歌唱微弱偏音吸附到自然大调或中国五声音阶，消除跑调带来的杂音。
   - **智能 BPM 速度测算**：根据起音间隔自动估算合理曲速。
@@ -41,7 +55,7 @@
 - 🎼 **五线谱图片光学识谱 (Sheet Music OMR to Jianpu)**
   - 支持上传五线谱照片、扫描件或截图（PNG / JPG / WEBP）。
   - **手机拍照自动倾斜矫正 (Deskewing 借鉴 Audiveris)**：基于剪切投影方差极大值法，自动探测乐谱旋转角度（-6° ~ +6°）并在 Canvas 中精准无损扶正，彻底解决拍照倾斜导致谱线识别失败的痛点。
-  - 直接读取谱号符号（高音 𝄞 / 低音 𝄢 / 中音），**自动识别调号**并设好 1=X，临时记号在小节内延续。
+  - 直接读取谱号符号（高音 𝄞 / 低音 𝄢 / 中音，谱号模式默认「自动」），**自动识别调号**并设好 1=X，临时记号在小节内延续。
   - 识别**休止符**（全/二分/四分/八分/十六分，含附点）、**拍号**（含 C 与 ₵）、小节线、**三连音**与 **|: :| 反复记号**。
   - 支持**钢琴大谱表**：自动配对上下两行，取高音行作为旋律；和弦取最高音。
   - 采用 **Otsu 动态大津二值化 + 谱线直方图提取 + 垂直去线 + 椭圆符头形态学识别**。
@@ -127,7 +141,7 @@ node tools/audio_bench.js --audio song.mp3 --ref song.ref.json --mode auto --ste
 
 ## ⚠️ 已知局限
 
-- 带伴奏的流行歌曲（v7）：已能跟住人声，但真实歌曲音符 F1 约 40%，仍会被居中的独奏乐器、和声或大鼓干扰；单声道录音没有中置提取，效果更差。打开「高精度模式」（浏览器内 AI 人声分离）可提升到约 53%；用专业分离工具（如 Demucs）分离后以清唱模式导入约 61%。
+- 带伴奏的流行歌曲（v7）：已能跟住人声，但真实歌曲音符 F1 约 40%，仍会被居中的独奏乐器、和声或大鼓干扰；单声道录音没有中置提取，效果更差。打开「高精度模式」（浏览器内 AI 人声分离）可提升到约 55%（单声道 / 现场录音会提示开启）；用专业分离工具（如 Demucs）分离后以清唱模式导入约 61%。
 - 钢琴复调中较弱的旋律音仍有约三成会漏掉；旋律需在最高声部。
 - 手机拍照的乐谱仍可能漏掉部分休止符和反复记号。
 - 简谱显示区暂不绘制三连音和反复记号，播放时不重复段落。
@@ -138,7 +152,7 @@ node tools/audio_bench.js --audio song.mp3 --ref song.ref.json --mode auto --ste
 
 | 组件 | 来源 | 许可 |
 |---|---|---|
-| Spleeter 2stems 人声/伴奏模型 | [deezer/spleeter](https://github.com/deezer/spleeter)，ONNX 转换：[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)（Hugging Face `csukuangfj/sherpa-onnx-spleeter-2stems-fp16`） | MIT（模型）/ Apache-2.0（转换工具） |
+| Spleeter 2stems 人声/伴奏模型 | [deezer/spleeter](https://github.com/deezer/spleeter)（© Deezer），ONNX 转换：[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)（Hugging Face `csukuangfj/sherpa-onnx-spleeter-2stems-fp16`） | Spleeter 代码与模型 MIT / sherpa-onnx 转换 Apache-2.0 |
 | onnxruntime-web 1.31.1 | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime)，jsDelivr | MIT |
 
 模型不包含在仓库中，打开高精度模式时才从 CDN 下载。

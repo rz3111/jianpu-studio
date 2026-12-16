@@ -35,6 +35,18 @@ const { buildCases, buildSongCases } = require('./audio_synth');
     if (!ok) failed++;
     console.log(`${ok ? '✔' : '✘'} [auto→${out.mode}] ${c.name}: F1 ${(100 * s.F).toFixed(0)}%  oct ${(100 * s.octErr).toFixed(0)}%  mel ${(100 * s.melAcc).toFixed(0)}%`);
   }
+  // v2.2: a dual-mono band song (L = R, e.g. a live recording) must raise the 高精度模式 suggestion;
+  // a real stereo mix must not. The suggestion never switches the mode on by itself.
+  {
+    const c = buildSongCases()[0];
+    const st = await transcribe(html, c.samples, c.sampleRate, 'auto');
+    const mix = Array.isArray(c.samples) ? Float32Array.from(c.samples[0], (v, i) => (v + c.samples[1][i]) * 0.5) : c.samples;
+    const dm = await transcribe(html, [mix, mix], c.sampleRate, 'song_accompaniment');
+    const mo = await transcribe(html, mix, c.sampleRate, 'song_accompaniment');
+    const ok = !st.dualMono && !st.hiAccSuggested && dm.dualMono && dm.hiAccSuggested && mo.dualMono && mo.hiAccSuggested;
+    if (!ok) failed++;
+    console.log(`${ok ? '✔' : '✘'} dual-mono hint: stereo ${st.hiAccSuggested}, dual-mono ${dm.hiAccSuggested}, mono ${mo.hiAccSuggested}`);
+  }
   const meanF = rows.reduce((a, r) => a + r.F, 0) / rows.length;
   console.log(`mean F1 ${(100 * meanF).toFixed(1)}%`);
   if (meanF < 0.93) { console.log('✘ mean F1 below 93%'); failed++; }

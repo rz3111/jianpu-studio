@@ -50,7 +50,7 @@ async function runOmr(htmlPath, imgPath, opts = {}) {
       querySelector: (sel) => (sel.includes('clefType') ? { value: clefMode } : null),
       querySelectorAll: () => [],
     },
-    showToast: () => {}, switchCenterView: () => {}, renderOmrCanvas: () => {}, updateOmrToolbarBadge: () => {},
+    showToast: () => {}, switchInputTab: () => {}, switchCenterView: () => {}, renderOmrCanvas: () => {}, updateOmrToolbarBadge: () => {},
     updateHeaderLabels: () => {}, renderJianpuScore: () => {}, syncRawTextFromNotes: () => {},
   };
   vm.createContext(sandbox);

@@ -118,7 +118,7 @@ async function transcribe(html, samples, sampleRate, mode) {
   const t0 = Date.now();
   await sandbox.__run();
   const ms = Date.now() - t0;
-  return { notes: STATE.notes || [], bpm: STATE.bpm, key: STATE.key, ms, mode: STATE.extractedMonoAudio ? STATE.extractedMonoAudio.mode : null };
+  return { notes: STATE.notes || [], bpm: STATE.bpm, key: STATE.key, ms, mode: STATE.extractedMonoAudio ? STATE.extractedMonoAudio.mode : null, dualMono: !!STATE.audioDualMono, hiAccSuggested: !!STATE.hiAccSuggested };
 }
 
 function decodeWithFfmpeg(file, sr = 44100, stereo = false) {
