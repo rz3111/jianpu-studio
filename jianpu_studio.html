@@ -420,9 +420,9 @@
                 <span class="text-[10px] text-indigo-500 font-mono">Source Mode</span>
               </div>
               <select id="selectAudioSourceMode" onchange="if(STATE.currentAudioBuffer) runAudioTranscription();" class="w-full text-xs bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1.5 text-slate-800 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer">
-                <option value="auto" selected>🪄 自动识别（推荐：自动判断单声部 / 多声部）</option>
+                <option value="auto" selected>🪄 自动识别（推荐：自动判断清唱 / 带伴奏歌曲 / 钢琴多声部）</option>
                 <option value="vocal">🎤 人声清唱 / 哼唱（单声部 pYIN，65–1400Hz）</option>
-                <option value="song_accompaniment">🎧 带伴奏歌曲（人声提取 + 抑制背景伴奏）</option>
+                <option value="song_accompaniment">🎧 带伴奏歌曲（中置人声提取 + 人声旋律跟踪，130–1200Hz）</option>
                 <option value="instrument">🎹 钢琴 / 多声部乐器（提取最高声部主旋律）</option>
               </select>
             </div>
@@ -1754,15 +1754,17 @@
     /* AUDIO-ENGINE-BEGIN */
     /**
      * ============================================================================
-     * 4. 音频转简谱引擎 v6 (纯前端、无服务器)
+     * 4. 音频转简谱引擎 v7 (纯前端、无服务器)
      *    - 单声部 (人声/哼唱)：pYIN 概率阈值 + 首谷底选择 (根治低八度误判) + HMM/Viterbi
      *    - 多声部 (钢琴/乐器)：STFT 谱峰 → 迭代多基频估计 (谐波加权 + 谱平滑扣除) →
      *      逐音高音符跟踪 → 高声部 (skyline) 主旋律提取
+     *    - 带伴奏歌曲：立体声中置提取 + 谐波显著性 + 人声活动检测 + Viterbi 人声主旋律跟踪 (v7)
+     *    - 自动识别：单声部 / 带伴奏歌曲 / 钢琴多声部 三分类 (多声部比例 + 谐波频率滑动度)
      *    - 公共后端：频谱通量起音、自相关 + 相位相干的速度/节拍估计、IOI 量化、调号判定
      *    基准测试：node tools/audio_bench.js
      * ============================================================================
      */
-    const AE_VERSION = 'v6';
+    const AE_VERSION = 'v7';
 
     // ---------- 基础 DSP ----------
     function aeFFT(re, im) {
@@ -2470,6 +2472,11 @@
             if (below >= 0.75 * p.strength) kc += 0.8 * Math.min(1.5, below / p.strength);
             const strong = g.cands.reduce((m, c) => Math.max(m, c.strength), 0);
             if (strong >= 1.3 * p.strength) kc += 0.8;
+            // v7：旋律音区附近 (±5 半音、非同音) 的明显新起音，且为本簇实际最高声部 → 旋律多为级进/小跳，
+            // 即使上一个旋律音仍在踏板延音中也应换音 (提升弱拍/下行旋律音召回)
+            const fresh = g.cands.filter(c => c.hasOnset !== false && !c.reStrike && c.midi !== p.midi && Math.abs(c.midi - p.midi) <= 5 && c.strength >= 0.4 * g.localMax &&
+              !g.cands.some(o => o.midi > c.midi && o.strength >= 0.5 * c.strength)).reduce((m, c) => Math.max(m, c.strength), 0);
+            kc += 1.3 * Math.min(1.5, fresh / g.localMax);
             put(p, { cost: st.cost + kc, note: p, chain: st.chain });
           }
           for (const c of g.cands) {
@@ -2490,6 +2497,245 @@
       for (let ch = best.chain; ch; ch = ch.prev) picked.push(ch.note);
       picked.reverse();
       return picked.map(top => ({ on: top.on, off: top.off, ringOff: top.ringOff, midi: top.midi, raw: top.raw, conf: Math.min(1, top.strength / maxS), strength: top.strength, hasOnset: top.hasOnset }));
+    }
+
+    // ---------- 带伴奏歌曲：人声感知主旋律提取 (v7) ----------
+    // 立体声中置提取 (逐频点 L/R 相似度掩码，Avendano) → 人声频段加权 → 谐波求和音高显著性
+    // (要求基频峰存在，抑制次谐波/低八度) → 人声活动检测 (中置能量占比 × 相对响度，3s 平滑)
+    // → 显著性峰 Viterbi 跟踪 (连续性 + 局部相对显著性清浊判决) → 单声部分音
+    const AE_SONG = { fLo: 100, fHi: 5000, t0: 0.6, pow: 2, minM: 48, maxM: 86, alpha: 0.8, H: 12, peakRel: 0.01, salRel: 0.35, maxPk: 6, maxSpk: 24,
+      bw: 6, fundK: 6, vadWin: 150, vadTh: 0.2, vK: 6, unvE: 1, we: 2, vSwitch: 3, jCap: 5, jump: 0.3, locW: 100, vc: 0.75 };
+
+    async function aeSongAnalyze(L, R, sr, P, progress) {
+      const N = 2048, hop = Math.round(sr / 100), half = N / 2;
+      const nF = Math.max(0, Math.floor((L.length - N) / hop) + 1);
+      const win = aeHann(N);
+      const lr = new Float32Array(N), li = new Float32Array(N), rr = new Float32Array(N), ri = new Float32Array(N);
+      const binHz = sr / N;
+      const kLo = Math.max(2, Math.floor(P.fLo / binHz)), kHi = Math.min(half - 2, Math.ceil(P.fHi / binHz));
+      // 人声频段加权：80Hz 以下置零 (底鼓/贝斯)，250–2500Hz 满权重，高频缓降
+      const wf = new Float32Array(half + 1);
+      for (let k = 0; k <= half; k++) { const f = k * binHz; wf[k] = f < 80 ? 0 : f < 250 ? (f - 80) / 170 : f < 2500 ? 1 : Math.max(0.15, 2500 / f); }
+      const mag = new Float32Array(half + 1);
+      const MINM = P.minM, NB = (P.maxM - P.minM) * 10 + 1;
+      const sal = new Float32Array(NB), fsal = new Float32Array(NB);
+      const peaksF = new Array(nF);
+      const energy = new Float32Array(nF), flux = new Float32Array(nF), ctr = new Float32Array(nF);
+      let prevLog = new Float32Array(half + 1), curLog = new Float32Array(half + 1);
+      const cosTab = new Float32Array(11); for (let d = 0; d <= 10; d++) cosTab[d] = Math.pow(Math.cos(d / 10 * Math.PI / 2), 2);
+      const alphaTab = []; for (let h = 0; h < 20; h++) alphaTab.push(Math.pow(P.alpha, h));
+      const pf = new Float32Array(64), pa = new Float32Array(64), order = [];
+      let lastYield = Date.now();
+      for (let t = 0; t < nF; t++) {
+        const off = t * hop;
+        for (let i = 0; i < N; i++) { lr[i] = L[off + i] * win[i]; li[i] = 0; }
+        aeFFT(lr, li);
+        if (R) { for (let i = 0; i < N; i++) { rr[i] = R[off + i] * win[i]; ri[i] = 0; } aeFFT(rr, ri); }
+        let e = 0, fl = 0, mx = 0, etot = 0;
+        for (let k = 0; k <= kHi + 1; k++) {
+          let m;
+          if (R) {
+            const a = lr[k], b = li[k], c = rr[k], d = ri[k];
+            const cross = Math.hypot(a * c + b * d, b * c - a * d), pw = a * a + b * b + c * c + d * d;
+            const psi = pw > 0 ? 2 * cross / pw : 0; // 1 = 居中同相 (人声)，0 = 偏左/偏右
+            const msk = Math.pow(Math.max(0, (psi - P.t0) / (1 - P.t0)), P.pow);
+            m = msk * 0.5 * Math.hypot(a + c, b + d);
+            if (k >= kLo && k <= kHi) etot += wf[k] * wf[k] * 0.5 * pw;
+          } else m = Math.hypot(lr[k], li[k]);
+          m *= wf[k];
+          mag[k] = m;
+          if (k >= kLo && k <= kHi) { e += m * m; if (m > mx) mx = m; const lg = Math.log(1 + 10 * m); curLog[k] = lg; const dd = lg - prevLog[k]; if (dd > 0) fl += dd; }
+        }
+        energy[t] = Math.sqrt(e); flux[t] = fl; ctr[t] = R ? e / (etot + 1e-12) : 1;
+        const tmp = prevLog; prevLog = curLog; curLog = tmp;
+        // 谱峰 (抛物线插值)，只保留最强的 maxSpk 个
+        let np = 0;
+        const thr = mx * P.peakRel;
+        for (let k = kLo; k <= kHi && np < 64; k++) {
+          const b = mag[k];
+          if (b > thr && b > mag[k - 1] && b >= mag[k + 1]) {
+            const A = Math.log(mag[k - 1] + 1e-9), Bv = Math.log(b + 1e-9), C = Math.log(mag[k + 1] + 1e-9);
+            const p = 0.5 * (A - C) / (A - 2 * Bv + C || 1e-9);
+            pf[np] = (k + p) * binHz; pa[np] = Math.exp(Bv - 0.25 * (A - C) * p); np++;
+          }
+        }
+        if (np > P.maxSpk) {
+          order.length = 0; for (let i = 0; i < np; i++) order.push(i);
+          order.sort((x, y) => pa[y] - pa[x]);
+          const keep = order.slice(0, P.maxSpk).sort((x, y) => x - y);
+          const f2 = keep.map(i => pf[i]), a2 = keep.map(i => pa[i]);
+          np = keep.length; for (let i = 0; i < np; i++) { pf[i] = f2[i]; pa[i] = a2[i]; }
+        }
+        // 谐波求和显著性 (10 音分分辨率)
+        sal.fill(0); fsal.fill(0);
+        for (let j = 0; j < np; j++) {
+          const f = pf[j], a = pa[j];
+          for (let h = 1; h <= P.H; h++) {
+            const m0 = aeHzToMidi(f / h);
+            if (m0 < MINM - 1) break;
+            if (m0 > P.maxM + 1) continue;
+            const c = (m0 - MINM) * 10;
+            const b0 = Math.max(0, Math.ceil(c - P.bw)), b1 = Math.min(NB - 1, Math.floor(c + P.bw));
+            const w = a * alphaTab[h - 1];
+            for (let b = b0; b <= b1; b++) { const v = w * cosTab[Math.min(10, Math.round(Math.abs(b - c)))]; sal[b] += v; if (h === 1) fsal[b] += v; }
+          }
+        }
+        // 基频峰必须存在：基频贡献占比过低的候选 (次谐波 / 低八度) 按比例降权
+        for (let b = 0; b < NB; b++) if (sal[b] > 0) sal[b] *= Math.min(1, P.fundK * fsal[b] / sal[b]);
+        let smx = 0; for (let b = 0; b < NB; b++) if (sal[b] > smx) smx = sal[b];
+        const pk = [];
+        if (smx > 0) for (let b = 1; b < NB - 1; b++) {
+          if (sal[b] >= sal[b - 1] && sal[b] > sal[b + 1] && sal[b] >= P.salRel * smx) {
+            const A = sal[b - 1], Bv = sal[b], C = sal[b + 1];
+            const p = 0.5 * (A - C) / (A - 2 * Bv + C || 1e-9);
+            pk.push({ m: MINM + (b + p) / 10, s: Bv });
+          }
+        }
+        pk.sort((x, y) => y.s - x.s);
+        peaksF[t] = pk.length > P.maxPk ? pk.slice(0, P.maxPk) : pk;
+        if (Date.now() - lastYield > 80) { lastYield = Date.now(); if (progress && (await progress(0.8 * t / nF)) === false) return null; }
+      }
+      return { peaksF, energy, flux, ctr, nF, hop, fps: sr / hop, timeOf: (t) => (t * hop + N / 2) / sr };
+    }
+
+    // 人声活动 (段落级)：中置能量占比 × 相对响度，±1.5s 平滑；前奏/间奏/尾奏的器乐段被置为静音
+    function aeSongVad(energy, ctr, P) {
+      const n = energy.length, W = P.vadWin;
+      const box = (a) => {
+        const cs = new Float64Array(n + 1); for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + a[i];
+        const o = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const lo = Math.max(0, i - W), hi = Math.min(n, i + W + 1); o[i] = (cs[hi] - cs[lo]) / (hi - lo); }
+        return o;
+      };
+      const es = box(energy), cs = box(ctr);
+      const p90 = aePercentile(Array.from(es), 0.9) || 1;
+      const v = new Float32Array(n);
+      for (let i = 0; i < n; i++) v[i] = cs[i] * es[i] / p90;
+      return v;
+    }
+
+    // 显著性峰 HMM/Viterbi：状态 = 清音 + 每帧前 vK 个显著性峰；清浊概率 = 人声活动 × 局部相对显著性
+    function aeSongViterbi(peaksF, vad, P) {
+      const T = peaksF.length;
+      const path = new Float32Array(T).fill(-1);
+      if (!T) return path;
+      const top = new Float32Array(T); for (let t = 0; t < T; t++) top[t] = peaksF[t].length ? peaksF[t][0].s : 0;
+      const W = P.locW, cs = new Float64Array(T + 1);
+      for (let t = 0; t < T; t++) cs[t + 1] = cs[t] + top[t];
+      let prevC = null, prevS = null;
+      const back = new Array(T);
+      for (let t = 0; t < T; t++) {
+        const pk = peaksF[t].length > P.vK ? peaksF[t].slice(0, P.vK) : peaksF[t];
+        const smx = pk.length ? pk[0].s : 1;
+        const lo = Math.max(0, t - W), hi = Math.min(T, t + W + 1), loc = (cs[hi] - cs[lo]) / (hi - lo) || 1;
+        const vs = 1 / (1 + Math.exp(-(top[t] / loc - P.vc) / 0.12));
+        const voicedP = Math.min(0.98, Math.max(0.02, (vad[t] >= P.vadTh ? 0.95 : 0.03) * vs));
+        const st = [{ m: -1, e: -Math.log(1 - voicedP) + (pk.length ? P.unvE : 0) }];
+        for (const p of pk) st.push({ m: p.m, e: -Math.log(voicedP) + P.we * -Math.log(p.s / smx) });
+        const cost = new Float64Array(st.length), bp = new Int16Array(st.length);
+        for (let s = 0; s < st.length; s++) {
+          if (!prevS) { cost[s] = st[s].e; continue; }
+          let best = Infinity, arg = 0;
+          for (let q = 0; q < prevS.length; q++) {
+            const a = prevS[q].m, b = st[s].m;
+            const tr = (a < 0 && b < 0) ? 0 : (a < 0 || b < 0) ? P.vSwitch : Math.min(P.jCap, P.jump * Math.max(0, Math.abs(a - b) - 0.25));
+            const c = prevC[q] + tr;
+            if (c < best) { best = c; arg = q; }
+          }
+          cost[s] = best + st[s].e; bp[s] = arg;
+        }
+        back[t] = { st, bp }; prevC = cost; prevS = st;
+      }
+      let s = 0; for (let k = 1; k < prevC.length; k++) if (prevC[k] < prevC[s]) s = k;
+      for (let t = T - 1; t >= 0; t--) { path[t] = back[t].st[s].m; s = back[t].bp[s]; }
+      return path;
+    }
+
+    // 中置声道提取音轨 (供「试听提取音轨」)：STFT 掩码 + 重叠相加
+    function aeCenterExtract(L, R, sr, P) {
+      const N = 2048, hop = 512, half = N / 2, win = aeHann(N);
+      const y = new Float32Array(L.length), wsum = new Float32Array(L.length);
+      const lr = new Float32Array(N), li = new Float32Array(N), rr = new Float32Array(N), ri = new Float32Array(N);
+      const kLo = Math.round(120 / sr * N);
+      for (let off = 0; off + N <= L.length; off += hop) {
+        for (let i = 0; i < N; i++) { lr[i] = L[off + i] * win[i]; li[i] = 0; rr[i] = R[off + i] * win[i]; ri[i] = 0; }
+        aeFFT(lr, li); aeFFT(rr, ri);
+        for (let k = 0; k <= half; k++) {
+          let gr = 0, gi = 0;
+          if (k >= kLo) {
+            const a = lr[k], b = li[k], c = rr[k], d = ri[k];
+            const cross = Math.hypot(a * c + b * d, b * c - a * d), pw = a * a + b * b + c * c + d * d;
+            const msk = Math.pow(Math.max(0, ((pw > 0 ? 2 * cross / pw : 0) - P.t0) / (1 - P.t0)), P.pow);
+            gr = msk * 0.5 * (a + c); gi = msk * 0.5 * (b + d);
+          }
+          lr[k] = gr; li[k] = -gi; // 共轭 → 正向 FFT 实现逆变换
+          if (k > 0 && k < half) { lr[N - k] = gr; li[N - k] = gi; }
+        }
+        aeFFT(lr, li);
+        for (let i = 0; i < N; i++) { y[off + i] += lr[i] / N * win[i]; wsum[off + i] += win[i] * win[i]; }
+      }
+      for (let i = 0; i < y.length; i++) if (wsum[i] > 1e-3) y[i] /= wsum[i];
+      return y;
+    }
+
+    async function aeTranscribeSong(L, R, sr, opts, progress) {
+      const P = Object.assign({}, AE_SONG, opts.song || {});
+      const A = await aeSongAnalyze(L, R, sr, P, progress);
+      if (!A) return null;
+      const vad = aeSongVad(A.energy, A.ctr, P);
+      const path = aeSongViterbi(A.peaksF, vad, P);
+      if (progress && (await progress(0.9)) === false) return null;
+      const onsets = aePickOnsets(A.flux, A.fps, 1.2);
+      const notes = aeSegmentMono(path, A.energy, onsets, A.timeOf, A.fps, { dipDb: opts.dipDb || 3.5 });
+      const frames = [];
+      for (let t = 0; t < A.nF; t++) frames.push({ time: A.timeOf(t), midi: path[t] > 0 ? Math.round(path[t]) : -1, rawMidi: path[t] > 0 ? path[t] : -1, clarity: path[t] > 0 ? 0.9 : 0 });
+      let vocalTrack = null;
+      if (R) vocalTrack = aeCenterExtract(L, R, sr, P);
+      return { notes, frames, flux: A.flux, fps: A.fps, timeOf: A.timeOf, onsetFrames: onsets, legato: false, vocalTrack };
+    }
+
+    // 自动识别用：谐波峰的频率是否持续滑动 (人声颤音/滑音) —— 钢琴等固定音高乐器的泛音频率几乎不动
+    // 返回 [0,1]：120ms 内频率摆动 > 25 音分的强谐波峰所占幅度比例
+    function aePitchMotion(x, sr) {
+      const N = 2048, hop = Math.round(sr / 100), half = N / 2, binHz = sr / N;
+      const nF = Math.floor((x.length - N) / hop);
+      if (nF < 24) return 0;
+      const win = aeHann(N), re = new Float32Array(N), im = new Float32Array(N), db = new Float32Array(half);
+      const k0 = Math.round(200 / binHz), k1 = Math.round(3000 / binHz);
+      const BL = 12, blocks = Math.min(60, Math.floor(nF / BL)), stride = Math.floor(nF / blocks);
+      const ampTh = Math.pow(10, -25 / 20);
+      const peaks = (off) => {
+        for (let i = 0; i < N; i++) { re[i] = (x[off + i] || 0) * win[i]; im[i] = 0; }
+        aeFFT(re, im);
+        let mx = -300;
+        for (let k = 1; k < half; k++) { db[k] = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-12); if (k >= k0 && k <= k1 && db[k] > mx) mx = db[k]; }
+        const out = [];
+        for (let k = k0; k <= k1; k++) if (db[k] > mx - 30 && db[k] > db[k - 1] && db[k] >= db[k + 1]) {
+          const a = db[k - 1], b = db[k], c = db[k + 1], p = 0.5 * (a - c) / (a - 2 * b + c || 1e-9);
+          out.push({ c: 1200 * Math.log2((k + p) * binHz), a: Math.pow(10, (b - mx) / 20) });
+        }
+        return out;
+      };
+      let move = 0, tot = 0;
+      for (let bi = 0; bi < blocks; bi++) {
+        const tracks = peaks(bi * stride * hop).filter(p => p.a > ampTh).map(p => ({ c: [p.c], a: p.a, alive: true }));
+        for (let j = 1; j < BL && tracks.length; j++) {
+          const cur = peaks((bi * stride + j) * hop);
+          for (const tr of tracks) {
+            if (!tr.alive) continue;
+            const last = tr.c[tr.c.length - 1];
+            let best = null, bd = 60;
+            for (const q of cur) { const d = Math.abs(q.c - last); if (d < bd) { bd = d; best = q; } }
+            if (best) tr.c.push(best.c); else tr.alive = false;
+          }
+        }
+        for (const tr of tracks) {
+          if (tr.c.length < BL) continue;
+          tot += tr.a;
+          if (Math.max(...tr.c) - Math.min(...tr.c) > 25) move += tr.a;
+        }
+      }
+      return tot ? move / tot : 0;
     }
 
     // ---------- 速度 / 节拍估计 ----------
@@ -2588,23 +2834,42 @@
       const sr = ds.sr;
       let polyStat = null;
       if (mode === 'auto') {
-        // 自动：多声部 (钢琴/伴奏乐器) 走多基频+主旋律提取，否则走单声部 pYIN
-        polyStat = aeEstimatePolyphony(aeFilter(x, aeBiquad('hp', 45, sr)), sr);
-        mode = polyStat.poly >= 0.5 ? 'instrument' : 'vocal';
+        // 自动三分类：单声部 → pYIN；多声部且谐波频率持续滑动 (人声颤音/滑音) → 带伴奏歌曲；
+        // 多声部且泛音频率固定 → 钢琴/乐器多基频 + 主旋律提取
+        const xh = aeFilter(x, aeBiquad('hp', 45, sr));
+        polyStat = aeEstimatePolyphony(xh, sr);
+        if (polyStat.poly >= 0.5) {
+          polyStat.motion = aePitchMotion(xh, sr);
+          mode = polyStat.motion >= 0.27 ? 'song_accompaniment' : 'instrument';
+        } else mode = 'vocal';
       }
-      // 去直流 + 低切 (人声模式 65Hz，保留男声低音哼唱；伴奏歌曲模式 120Hz)
-      x = aeFilter(x, aeBiquad('hp', mode === 'song_accompaniment' ? 120 : (mode === 'instrument' ? 45 : 65), sr));
-      let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
-      if (peak > 0) { const g = 0.9 / peak; for (let i = 0; i < x.length; i++) x[i] *= g; }
       const sens = opts.onsetSens || 'medium';
       const dipDb = sens === 'high' ? 2.5 : (sens === 'low' ? 5.5 : 3.5);
+      if (mode === 'song_accompaniment') {
+        // 带伴奏歌曲：保留立体声做中置人声提取 (单声道文件直接用混音)
+        const st = opts.stereo;
+        const L = st && st.right ? aeDownsample(st.left, sampleRate).data : x;
+        const R = st && st.right ? aeDownsample(st.right, sampleRate).data : null;
+        const res = await aeTranscribeSong(L, R, sr, { dipDb }, progress);
+        if (!res) return null;
+        return aeFinishTranscription(res, opts, mode, polyStat, res.vocalTrack || x, sr);
+      }
+      // 去直流 + 低切 (人声模式 65Hz，保留男声低音哼唱；乐器模式 45Hz)
+      x = aeFilter(x, aeBiquad('hp', mode === 'instrument' ? 45 : 65, sr));
+      let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+      if (peak > 0) { const g = 0.9 / peak; for (let i = 0; i < x.length; i++) x[i] *= g; }
       let res;
       if (mode === 'instrument') {
         res = await aeTranscribePoly(x, sr, { minMidi: 40, maxMidi: 96 }, progress);
       } else {
-        res = await aeTranscribeMono(x, sr, { minHz: mode === 'song_accompaniment' ? 110 : 62, dipDb }, progress);
+        res = await aeTranscribeMono(x, sr, { minHz: 62, dipDb }, progress);
       }
       if (!res) return null;
+      return aeFinishTranscription(res, opts, mode, polyStat, x, sr);
+    }
+
+    // 公共后端：速度/节拍 → 量化网格 → 简谱时值
+    function aeFinishTranscription(res, opts, mode, polyStat, monoSamples, sr) {
       const notes = res.notes;
       let tempo = null;
       if (opts.autoTempo) tempo = aeEstimateTempo(notes, res.flux, res.fps, res.timeOf);
@@ -2624,12 +2889,12 @@
         phase = notes[0].on;
       }
       const q = aeQuantize(notes, exactBpm, phase, grid, res.legato);
-      return { notes, quantized: q, bpm, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples: x, monoSampleRate: sr, version: AE_VERSION };
+      return { notes, quantized: q, bpm, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples, monoSampleRate: sr, version: AE_VERSION };
     }
 
     function detectPitchYINCandidates(buffer, sampleRate, energy = 0.1) {
       const halfLen = Math.floor(buffer.length / 2);
-      const minTau = Math.max(2, Math.floor(sampleRate / 1050)); // ~C6 (1046Hz)
+      const minTau = Math.max(2, Math.floor(sampleRate / 1400)); // 与 pYIN 主引擎一致：上限约 1400Hz (F6)
       const maxTau = Math.min(halfLen - 2, Math.floor(sampleRate / 68));  // ~C2 (65Hz)
       const yinBuffer = new Float32Array(maxTau + 2);
 
@@ -2927,6 +3192,8 @@
       // 支持解析完整音频时长（最大 10 分钟）
       const maxSamples = Math.min(channelDataFull.length, sampleRate * 600);
       const channelData = channelDataFull.subarray(0, maxSamples);
+      // 带伴奏歌曲模式需要原始左右声道做中置人声提取
+      const stereo = right ? { left: left.subarray(0, maxSamples), right: right.subarray(0, maxSamples) } : null;
       const totalDurationSec = (maxSamples / sampleRate).toFixed(1);
 
       const statusEl = document.getElementById('engineStatusIndicator');
@@ -2946,6 +3213,7 @@
 
       const result = await transcribeAudioCore(channelData, sampleRate, {
         sourceMode,
+        stereo,
         onsetSens,
         autoTempo: autoTempo || keyIsAuto,
         autoGrid: autoTempo,

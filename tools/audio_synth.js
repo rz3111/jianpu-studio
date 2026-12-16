@@ -339,6 +339,125 @@ function buildCases() {
   return cases;
 }
 
+
+// ---------------------------------------------------------------- band songs (stereo)
+// Pop-song-like stereo mixes for the 带伴奏歌曲 mode: a sung lead (centre) over panned piano
+// chords voiced partly ABOVE the voice, a wide string pad, a centre bass line and a simple drum
+// kit, with an instrumental intro and an interlude played by a lead instrument (no singing).
+// Reference = the vocal notes only. All synthetic (no copyrighted material).
+function renderStrings(buf, notes, opts = {}) {
+  // detuned sawtooth pair with slow attack and vibrato (string pad / lead violin)
+  const amp = opts.amp || 0.05, vib = opts.vibCents == null ? 12 : opts.vibCents;
+  for (const n of notes) {
+    const i0 = Math.round(n.on * SR), i1 = Math.min(buf.length, Math.round(n.off * SR));
+    let p1 = 0, p2 = 0;
+    for (let i = i0; i < i1; i++) {
+      const t = (i - i0) / SR, tr = (i1 - i) / SR;
+      const env = Math.min(1, t / (opts.attack || 0.25)) * Math.min(1, tr / 0.15);
+      const f = midiHz(n.midi + (vib / 100) * Math.sin(2 * Math.PI * 5.2 * t));
+      p1 += f / SR; p2 += f * 1.004 / SR;
+      const saw = (p) => 2 * (p - Math.floor(p + 0.5));
+      let s = 0;
+      for (let h = 1; h <= Math.min(14, Math.floor(6000 / f)); h++) s += Math.sin(2 * Math.PI * h * p1) / h * (h === 1 ? 1 : 0.8);
+      buf[i] += amp * env * (0.6 * s + 0.25 * saw(p2)) * (n.vel || 1);
+    }
+  }
+}
+function renderBass(buf, notes, opts = {}) {
+  const amp = opts.amp || 0.22;
+  for (const n of notes) {
+    const f = midiHz(n.midi), i0 = Math.round(n.on * SR), i1 = Math.min(buf.length, Math.round((n.off - 0.02) * SR));
+    for (let i = i0; i < i1; i++) {
+      const t = (i - i0) / SR, tr = (i1 - i) / SR;
+      const env = Math.min(1, t / 0.008) * Math.exp(-t * 1.2) * Math.min(1, tr / 0.03);
+      const ph = 2 * Math.PI * f * t;
+      buf[i] += amp * env * (Math.sin(ph) + 0.35 * Math.sin(2 * ph) + 0.12 * Math.sin(3 * ph));
+    }
+  }
+}
+function renderDrums(L, R, bpm, t0, t1, seed) {
+  const r = rng(seed), spb = 60 / bpm;
+  const hit = (t, fn, len, pan) => { const i0 = Math.round(t * SR); for (let k = 0; k < len * SR && i0 + k < L.length; k++) { const v = fn(k / SR); L[i0 + k] += v * Math.cos(pan * Math.PI / 2); R[i0 + k] += v * Math.sin(pan * Math.PI / 2); } };
+  let hp = 0;
+  for (let b = 0; t0 + b * spb < t1; b++) {
+    const t = t0 + b * spb;
+    if (b % 2 === 0) { let ph = 0; hit(t, (x) => { ph += 2 * Math.PI * (50 + 70 * Math.exp(-x * 30)) / SR; return 0.5 * Math.exp(-x * 9) * Math.sin(ph); }, 0.3, 0.5); }
+    else hit(t, (x) => 0.22 * Math.exp(-x * 18) * ((r() - 0.5) * 1.2 + 0.5 * Math.sin(2 * Math.PI * 190 * x)), 0.25, 0.5);
+    for (const h of [0, 0.5]) hit(t + h * spb, () => { const w = r() - 0.5; const v = w - hp; hp = w; return 0.05 * v; }, 0.05, 0.65);
+  }
+}
+function panInto(L, R, mono, pan, gain = 1) { // pan 0 = left, 0.5 = centre, 1 = right
+  const gl = Math.cos(pan * Math.PI / 2) * gain, gr = Math.sin(pan * Math.PI / 2) * gain;
+  for (let i = 0; i < mono.length; i++) { L[i] += mono[i] * gl; R[i] += mono[i] * gr; }
+}
+function makeSongCase(name, key, vocalOct, verses, bpm, opts = {}) {
+  const spb = 60 / bpm, introBars = opts.introBars == null ? 2 : opts.introBars, interBars = opts.interBars == null ? 2 : opts.interBars;
+  // timeline: intro | verse 1 | interlude | verse 2 | outro bar
+  const vocal = [];
+  let t = 0.5 + introBars * 4 * spb;
+  const sections = [];
+  verses.forEach((items, vi) => {
+    const seq = melodyFromDegrees(key, vocalOct, items);
+    const beats = seq.reduce((s, x) => s + x.beats, 0), bars = Math.ceil(beats / 4);
+    const { notes } = layout(seq, bpm, t, opts.rubato || 0);
+    vocal.push(...notes);
+    sections.push([t, t + bars * 4 * spb]);
+    t += bars * 4 * spb + (vi + 1 < verses.length ? interBars * 4 * spb : 0);
+  });
+  const end = t + 4 * spb;
+  const n = Math.ceil((end + 1.5) * SR);
+  const L = new Float32Array(n), R = new Float32Array(n);
+  const tmp = () => new Float32Array(n);
+  // vocal (centre) with a little reverb
+  const v = tmp(); renderVoice(v, vocal, { seed: 5, vibCents: opts.vibCents || 45, formants: opts.formants || [[850, 120], [1220, 130], [2810, 200]], amp: 0.3 });
+  if (opts.reverb) addReverb(v, opts.reverb, 3);
+  // harmony: I–V–vi–IV, one chord per bar, from 0.5 s to end
+  const root = KEY_ROOT[key] - 12, prog = [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]];
+  const pianoL = [], pianoR = [], pad = [], bass = [];
+  for (let bar = 0; 0.5 + bar * 4 * spb < end - 0.1; bar++) {
+    const ch = prog[bar % 4], b0 = 0.5 + bar * 4 * spb;
+    for (const b of [0, 1, 2, 3]) {
+      // piano: left hand mid register (left-ish), right hand ABOVE the voice range (right-ish)
+      for (const iv of ch) pianoL.push({ on: b0 + b * spb, off: b0 + (b + 1) * spb, midi: root + 12 + iv, vel: 0.05 });
+      for (const iv of ch) pianoR.push({ on: b0 + b * spb + 0.25 * spb, off: b0 + (b + 1) * spb, midi: root + 24 + iv + (opts.highPiano ? 12 : 0), vel: 0.035 * (opts.pianoGain || 1) });
+    }
+    for (const iv of ch) pad.push({ on: b0, off: b0 + 4 * spb, midi: root + 12 + iv + 12, vel: 1 });
+    bass.push({ on: b0, off: b0 + 2 * spb, midi: root - 12 + ch[0] }, { on: b0 + 2 * spb, off: b0 + 4 * spb, midi: root - 12 + ch[0] + (bar % 2 ? 7 : 0) });
+  }
+  const pl = tmp(); renderPiano(pl, pianoL, { seed: 7, maxRing: 1.5 }); panInto(L, R, pl, 0.3);
+  const pr = tmp(); renderPiano(pr, pianoR, { seed: 8, maxRing: 1.5 }); panInto(L, R, pr, 0.72);
+  const sl = tmp(), sr2 = tmp();
+  renderStrings(sl, pad.filter((_, i) => i % 3 !== 2), { amp: 0.018 * (opts.padGain || 1) }); renderStrings(sr2, pad.filter((_, i) => i % 3 !== 0), { amp: 0.018 * (opts.padGain || 1) });
+  panInto(L, R, sl, 0.12); panInto(L, R, sr2, 0.88);
+  const bs = tmp(); renderBass(bs, bass, {}); panInto(L, R, bs, 0.5);
+  // instrumental lead in the intro and interlude (violin-like, slightly off centre): NOT part of the reference
+  const lead = [];
+  const leadItems = [[5, 1, 1], [3, 1, 1], [2, 1, 2], [1, 1, 1], [2, 1, 1], [3, 1, 2]];
+  const addLead = (t0, bars) => { const seq = melodyFromDegrees(key, vocalOct, leadItems); let tt = t0; for (let rep = 0; rep < bars / 2; rep++) for (const s of seq) { lead.push({ on: tt, off: tt + s.beats * spb, midi: s.midi }); tt += s.beats * spb; } };
+  if (introBars) addLead(0.5, introBars);
+  if (interBars && sections.length > 1) addLead(sections[0][1], interBars);
+  const ld = tmp(); renderStrings(ld, lead, { amp: 0.07 * (opts.leadGain || 1), attack: 0.06, vibCents: 25 }); panInto(L, R, ld, opts.leadPan == null ? 0.38 : opts.leadPan);
+  if (opts.drums !== false) renderDrums(L, R, bpm, 0.5, end, 11);
+  // mix the vocal in at a fixed vocal-to-accompaniment level while singing (real pop mixes measure about -3 dB)
+  let ev = 0, ea = 0;
+  for (const [a, b] of sections) for (let i = Math.round(a * SR); i < Math.min(n, Math.round(b * SR)); i++) { ev += v[i] * v[i]; ea += (L[i] * L[i] + R[i] * R[i]) / 2; }
+  const vocalToAccDb = opts.vocalDb == null ? -3 : opts.vocalDb;
+  panInto(L, R, v, 0.5, Math.SQRT2 * Math.sqrt(ea / (ev || 1e-12)) * Math.pow(10, vocalToAccDb / 20));
+  if (opts.mono) { for (let i = 0; i < n; i++) { const m = (L[i] + R[i]) / 2; L[i] = m; R[i] = m; } }
+  let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(L[i]), Math.abs(R[i]));
+  for (let i = 0; i < n; i++) { L[i] *= 0.85 / m; R[i] *= 0.85 / m; }
+  return { name, sampleRate: SR, samples: opts.mono ? L : [L, R], mode: 'song_accompaniment', vocalToAccDb, ref: { notes: vocal, bpm, key, approx: false } };
+}
+function buildSongCases() {
+  return [
+    makeSongCase('song_ballad_Bb_76', 'Bb', 0, [MEL_B, MEL_A], 76, { reverb: 0.2 }),
+    makeSongCase('song_pop_D_104', 'D', 0, [MEL_A, MEL_B], 104, { highPiano: true, pianoGain: 1.5, formants: [[730, 90], [1090, 110], [2440, 160]] }),
+    makeSongCase('song_male_E_92', 'E', -1, [MEL_B, MEL_B], 92, { formants: [[600, 80], [1040, 100], [2250, 150]], vibCents: 35, padGain: 1.5 }),
+    makeSongCase('song_mono_F_88', 'F', 0, [MEL_A, MEL_B], 88, { mono: true, reverb: 0.15 }),
+    makeSongCase('song_quietvox_E_96', 'E', 0, [MEL_B, MEL_A], 96, { vocalDb: -7, leadGain: 1.4, leadPan: 0.5 }),
+  ];
+}
+
 function writeWav(path, samples, sr) {
   const fs = require('fs');
   const n = samples.length; const b = Buffer.alloc(44 + n * 2);
@@ -349,13 +468,14 @@ function writeWav(path, samples, sr) {
   fs.writeFileSync(path, b);
 }
 
-module.exports = { buildCases, writeWav, SR, KEY_ROOT };
+module.exports = { buildCases, buildSongCases, writeWav, SR, KEY_ROOT };
 
 if (require.main === module) {
   // node tools/audio_synth.js <outdir>   → writes each case as WAV + ref JSON (for listening/debugging)
   const out = process.argv[2] || '.';
   const fs = require('fs');
-  for (const c of buildCases()) {
+  for (const c of [...buildCases(), ...buildSongCases()]) {
+    if (Array.isArray(c.samples)) { writeWav(`${out}/${c.name}.L.wav`, c.samples[0], c.sampleRate); writeWav(`${out}/${c.name}.R.wav`, c.samples[1], c.sampleRate); fs.writeFileSync(`${out}/${c.name}.ref.json`, JSON.stringify(c.ref, null, 1)); console.log(c.name, 'stereo'); continue; }
     writeWav(`${out}/${c.name}.wav`, c.samples, c.sampleRate);
     fs.writeFileSync(`${out}/${c.name}.ref.json`, JSON.stringify(c.ref, null, 1));
     console.log(c.name, (c.samples.length / c.sampleRate).toFixed(1) + 's', c.ref.notes.length, 'notes');
