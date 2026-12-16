@@ -1371,7 +1371,60 @@
       m.classList.remove('flex');
     }
 
+    // ===== 各输入模式独立工作区：音频 / 五线谱 / MusicXML / AI 创作 互不串谱 =====
+    const TAB_BLANK_TITLES = { audio: '音频转简谱', image: '五线谱识别', xml: 'MusicXML 导入', aiCreate: 'AI 辅助新建简谱' };
+    STATE.tabScores = {};
+    function snapshotScoreWorkspace() {
+      const titleEl = document.getElementById('scoreTitleInput');
+      const rawEl = document.getElementById('rawJianpuInput');
+      return {
+        notes: JSON.parse(JSON.stringify(STATE.notes || [])),
+        key: STATE.key, timeSig: STATE.timeSig, bpm: STATE.bpm,
+        title: titleEl ? titleEl.value : '',
+        raw: rawEl ? rawEl.value : ''
+      };
+    }
+    function restoreScoreWorkspace(ws, tab, render = true) {
+      const w = ws || { notes: [], key: 'C', timeSig: '4/4', bpm: 108, title: TAB_BLANK_TITLES[tab] || '未命名乐谱', raw: '' };
+      STATE.notes = JSON.parse(JSON.stringify(w.notes || []));
+      STATE.key = w.key; STATE.timeSig = w.timeSig; STATE.bpm = w.bpm;
+      STATE.selectedNoteIdx = -1;
+      STATE.playbackIndex = 0;
+      const titleEl = document.getElementById('scoreTitleInput');
+      const rawEl = document.getElementById('rawJianpuInput');
+      if (titleEl) titleEl.value = w.title;
+      if (rawEl) rawEl.value = w.raw;
+      const sliderBpm = document.getElementById('sliderBpm');
+      if (sliderBpm) sliderBpm.value = STATE.bpm;
+      const bpmLabel = document.getElementById('bpmValueLabel');
+      if (bpmLabel) bpmLabel.textContent = `${STATE.bpm} BPM`;
+      const selTs = document.getElementById('selectTimeSig');
+      if (selTs && [...selTs.options].some(o => o.value === STATE.timeSig)) selTs.value = STATE.timeSig;
+      if (render) {
+        try { updateHeaderLabels(); } catch (e) {}
+        renderJianpuScore();
+      }
+    }
+    // 后台任务（如长音频识别）完成时用户已切到其它模式：把结果写入该任务所属模式的工作区，不覆盖当前谱面
+    function beginForeignTabWorkspace(tab) {
+      const cur = STATE.currentInputTab;
+      if (cur === tab) return null;
+      STATE.tabScores[cur] = snapshotScoreWorkspace();
+      restoreScoreWorkspace(STATE.tabScores[tab], tab, false);
+      return { cur, tab };
+    }
+    function endForeignTabWorkspace(token) {
+      if (!token) return;
+      STATE.tabScores[token.tab] = snapshotScoreWorkspace();
+      restoreScoreWorkspace(STATE.tabScores[token.cur], token.cur, true);
+    }
+
     function switchInputTab(tab) {
+      if (STATE.currentInputTab && STATE.currentInputTab !== tab) {
+        if (STATE.isPlaying || STATE.playbackState !== 'stopped') stopPlayback();
+        STATE.tabScores[STATE.currentInputTab] = snapshotScoreWorkspace();
+        restoreScoreWorkspace(STATE.tabScores[tab], tab, true);
+      }
       STATE.currentInputTab = tab;
       const tabAudio = document.getElementById('tabAudio');
       const tabImage = document.getElementById('tabImage');
@@ -2902,6 +2955,8 @@
       }, progress);
       if (!result || runId !== STATE.analysisRunId) return;
       if (statusEl) statusEl.textContent = 'AI 音律分析引擎已就绪';
+      // 识别期间用户可能已切到其它模式：结果只写入「音频」模式自己的工作区
+      const foreignWs = beginForeignTabWorkspace('audio');
 
       STATE.extractedMonoAudio = { samples: result.monoSamples, sampleRate: result.monoSampleRate, mode: result.mode };
 
@@ -2967,6 +3022,7 @@
       }
 
       if (quantizedNotes.length === 0) {
+        endForeignTabWorkspace(foreignWs);
         showToast('未能捕捉到清晰的旋律，请贴近麦克风、切换音源模式或点击内置示例测试', 'warning');
         return;
       }
@@ -2998,7 +3054,9 @@
       renderJianpuScore();
       syncRawTextFromNotes();
       const modeLabel = result.mode === 'instrument' ? '多声部/乐器主旋律' : (result.mode === 'song_accompaniment' ? '带伴奏人声' : '单声部人声/哼唱');
-      showToast(`全曲识别完成！共解析 ${STATE.notes.length} 个音符 (${totalDurationSec}s，${sourceMode === 'auto' ? '自动识别为' : ''}${modeLabel}，调性: 1=${STATE.key}，${STATE.bpm} BPM)`, 'success');
+      const doneMsg = `全曲识别完成！共解析 ${STATE.notes.length} 个音符 (${totalDurationSec}s，${sourceMode === 'auto' ? '自动识别为' : ''}${modeLabel}，调性: 1=${STATE.key}，${STATE.bpm} BPM)`;
+      endForeignTabWorkspace(foreignWs);
+      showToast(foreignWs ? doneMsg + '，结果已存入「音频」模式，切回即可查看' : doneMsg, 'success');
     }
 
     function stopExtractedMonoPreview() {
@@ -5197,6 +5255,7 @@
 
     // 五线谱主图像解析处理
     function processSheetImage(img) {
+      if (STATE.currentInputTab !== 'image') switchInputTab('image');
       lastLoadedSheetImg = img;
       const offCanvas = document.createElement('canvas');
       // v5：按谱线间距自适应缩放 (原为固定最大宽 1400px)
