@@ -306,6 +306,23 @@ def render_sheets(outdir):
                 seq = [{'4': 'q', '8': 'e', '16': 's', '32': 't'}.get(r.get('dur'), '') for r in root.iter(MEI + 'rest')]
                 with open(base + '.json', 'w') as f:
                     json.dump(seq, f)
+    # tuplet numbers (eighth / quarter / sixteenth triplets, stems up and down)
+    os.makedirs(os.path.join(outdir, 'tuplets'), exist_ok=True)
+    tup_bodies = {
+        'a': '(3cde (3fga (3bc\'d\' (3e\'d\'c\' | (3BAG (3FED (3CDE (3FGA | (3c2d2e2 (3f2g2a2 |',
+        'b': "(3c'ba (3gfe d2 z2 | (3c/d/e/ (3f/g/a/ c2 (3b2a2g2 | (3GAB (3cde f2 z2 |",
+    }
+    for font in FONTS:
+        for width in (1100, 800):
+            for key, body in tup_bodies.items():
+                tk = verovio.toolkit()
+                tk.setOptions({'pageWidth': 2100, 'scale': 40, 'adjustPageHeight': True, 'header': 'none', 'footer': 'none', 'font': font, 'breaks': 'auto'})
+                tk.loadData(f"X:1\nT:x\nM:4/4\nL:1/8\nK:C\n{body}]\n")
+                base = os.path.join(outdir, 'tuplets', f't_{font}_{key}_{width}')
+                cairosvg.svg2png(bytestring=tk.renderToSVG(1).encode(), write_to=base + '.png', background_color='white', output_width=width * 3 // 2)
+                root = ET.fromstring(tk.getMEI())
+                with open(base + '.json', 'w') as f:
+                    json.dump([t.get('num') for t in root.iter(MEI + 'tuplet')], f)
     print('sheets written to', outdir)
 
 

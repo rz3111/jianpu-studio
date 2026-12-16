@@ -74,13 +74,29 @@ function average(acc, fmtExtra) {
     const out = average(acc, (list) => (list.reduce((a, f) => a + f.hs, 0) / list.length).toFixed(2));
     blocks.rest = `    const OMR_REST_TEMPLATES = [\n${out.map(l => '      ' + l).join(',\n')}\n    ];`;
   }
-  console.log(blocks.digit + '\n' + blocks.rest);
+  // ---- tuplet numbers ----
+  {
+    const src = base.replace('const md = omrMatchTuplet(tfeat);', 'const md = (globalThis.__tap({ ...tfeat, x: c.x0, staff: sIdx }), null);');
+    const acc = {};
+    const tdir = path.join(dir, 'tuplets');
+    for (const f of fs.readdirSync(tdir).filter(f => /^t_.*\.png$/.test(f)).sort()) {
+      const font = f.split('_')[1];
+      const labels = JSON.parse(fs.readFileSync(path.join(tdir, f.replace('.png', '.json')), 'utf8'));
+      const taps = await capture(src, path.join(tdir, f));
+      if (taps.length !== labels.length) { console.error(`skip ${f}: captured ${taps.length} tuplet candidates, expected ${labels.length}`); continue; }
+      taps.forEach((ft, i) => { (acc[font + ':' + labels[i]] = acc[font + ':' + labels[i]] || []).push(ft); });
+    }
+    const out = average(acc, (list) => Math.round(list.reduce((a, f) => a + f.holes, 0) / list.length));
+    blocks.tuplet = `    const OMR_TUPLET_TEMPLATES = [\n${out.map(l => '      ' + l).join(',\n')}\n    ];`;
+  }
+  console.log(blocks.digit + '\n' + blocks.rest + '\n' + blocks.tuplet);
   if (process.argv.includes('--write')) {
     for (const file of ['index.html', 'jianpu_studio.html']) {
       const p = path.join(__dirname, '..', file);
       let h = fs.readFileSync(p, 'utf8');
       h = h.replace(/(\/\/ <omr-digit-templates>\n)[\s\S]*?(\n\s*\/\/ <\/omr-digit-templates>)/, (m, a, b) => a + blocks.digit + b);
       h = h.replace(/(\/\/ <omr-rest-templates>\n)[\s\S]*?(\n\s*\/\/ <\/omr-rest-templates>)/, (m, a, b) => a + blocks.rest + b);
+      h = h.replace(/(\/\/ <omr-tuplet-templates>\n)[\s\S]*?(\n\s*\/\/ <\/omr-tuplet-templates>)/, (m, a, b) => a + blocks.tuplet + b);
       fs.writeFileSync(p, h);
     }
     console.error('templates written');
