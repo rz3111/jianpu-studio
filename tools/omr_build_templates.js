@@ -94,11 +94,14 @@ function average(acc, fmtExtra) {
     for (const file of ['index.html', 'jianpu_studio.html']) {
       const p = path.join(__dirname, '..', file);
       let h = fs.readFileSync(p, 'utf8');
-      h = h.replace(/(\/\/ <omr-digit-templates>\n)[\s\S]*?(\n\s*\/\/ <\/omr-digit-templates>)/, (m, a, b) => a + blocks.digit + b);
-      h = h.replace(/(\/\/ <omr-rest-templates>\n)[\s\S]*?(\n\s*\/\/ <\/omr-rest-templates>)/, (m, a, b) => a + blocks.rest + b);
-      h = h.replace(/(\/\/ <omr-tuplet-templates>\n)[\s\S]*?(\n\s*\/\/ <\/omr-tuplet-templates>)/, (m, a, b) => a + blocks.tuplet + b);
+      for (const [tag, block] of [['digit', blocks.digit], ['rest', blocks.rest], ['tuplet', blocks.tuplet]]) {
+        // markers: "// <omr-TAG-templates>" ... "// </omr-TAG-templates>" (any indentation, LF or CRLF)
+        const re = new RegExp(`(\\/\\/ <omr-${tag}-templates>\\r?\\n)[\\s\\S]*?(\\r?\\n[ \\t]*\\/\\/ <\\/omr-${tag}-templates>)`);
+        if (!re.test(h)) { console.error(`ERROR: ${file} has no <omr-${tag}-templates> markers; not written`); process.exitCode = 1; continue; }
+        h = h.replace(re, (m, a, b) => a + block + b);
+      }
       fs.writeFileSync(p, h);
+      console.error(`templates written to ${file}`);
     }
-    console.error('templates written');
   }
 })();

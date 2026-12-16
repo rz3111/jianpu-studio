@@ -6376,35 +6376,60 @@
 
       let parts = [];
       let accBeats = 0;
+      // v6：反复记号 |: :| (:|: 两者兼有) 与三连音 (3 … ) —— 括号内写记谱时值，实际时值 × 2/3
+      let inTuplet = false;
+      let tupletBeats = 0;
+      const notes = STATE.notes;
+      const pushBar = (n, next) => {
+        let bar = n && n.repeatEnd ? ':|' : '|';
+        if (next && next.repeatStart) bar = bar === ':|' ? ':|:' : '|:';
+        parts.push(bar);
+        accBeats = 0;
+      };
 
-      for (const n of STATE.notes) {
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        const next = notes[i + 1];
+        const lastTok = parts[parts.length - 1];
+        if (n.repeatStart && !(lastTok && /^:?\|:$/.test(lastTok))) {
+          if (lastTok === '|') parts[parts.length - 1] = '|:';
+          else if (lastTok === ':|') parts[parts.length - 1] = ':|:';
+          else parts.push('|:');
+        }
+        if (n.tuplet && !inTuplet) { parts.push('(' + n.tuplet); inTuplet = true; tupletBeats = 0; }
+        if (!n.tuplet && inTuplet) { parts.push(')'); inTuplet = false; }
+
         const info = midiToJianpuInfo(n.midi, n.isRest);
         let str = info.accidental + info.text;
         if (info.octave > 0) str += "'".repeat(info.octave);
         if (info.octave < 0) str += ",".repeat(Math.abs(info.octave));
 
-        if (n.duration >= 2) {
-          str += '-'.repeat(Math.round(n.duration) - 1);
-        } else if (Math.abs(n.duration - 1.5) < 0.05) {
+        const shownDur = n.tuplet ? n.duration * n.tuplet / 2 : n.duration;
+        if (shownDur >= 2) {
+          str += '-'.repeat(Math.round(shownDur) - 1);
+        } else if (Math.abs(shownDur - 1.5) < 0.05) {
           str += '.';
-        } else if (n.duration <= 0.3) {
+        } else if (shownDur <= 0.3) {
           str += '=';
-        } else if (n.duration <= 0.6) {
+        } else if (shownDur <= 0.6) {
           str += '_';
         }
 
         parts.push(str);
         accBeats += n.duration;
+        if (inTuplet) {
+          tupletBeats += n.duration;
+          // 组内实际时值凑满整拍 (八分三连音 = 1 拍，四分三连音 = 2 拍) 即闭合
+          const endsGroup = !next || !next.tuplet || n.barAfter || Math.abs(tupletBeats - Math.round(tupletBeats)) < 0.02;
+          if (endsGroup) { parts.push(')'); inTuplet = false; }
+        }
         if (useExplicitBars) {
-          if (n.barAfter) {
-            parts.push('|');
-            accBeats = 0;
-          }
-        } else if (accBeats >= measureCapacity - 0.05) {
-          parts.push('|');
-          accBeats = 0;
+          if (n.barAfter || n.repeatEnd) pushBar(n, next);
+        } else if (accBeats >= measureCapacity - 0.05 || n.repeatEnd) {
+          pushBar(n, next);
         }
       }
+      if (inTuplet) parts.push(')');
       return parts.join(' ');
     }
 
@@ -6432,7 +6457,7 @@
       const numberedLineCount = lines.filter(l => /^\s*\d+\s*\|\s*\S/.test(l)).length;
       const cleanedLines = lines.map(line => {
         if (
-          /^\s*\d+\|(?!\|)\s*\S/.test(line) ||
+          /^\s*\d+\|(?![|:])\s*\S/.test(line) ||
           /^\s*(?:[89]|\d{2,})\s*\|\s*\S/.test(line) ||
           (numberedLineCount >= 2 && /^\s*\d+\s*\|\s*\S/.test(line))
         ) {
@@ -6441,25 +6466,38 @@
         return line;
       });
 
-      const rawTokens = cleanedLines.join(' ').replace(/\|/g, ' | ').trim().split(/\s+/).filter(Boolean);
+      // v6：反复记号 |: :| :|: 先换成占位符，避免被普通小节线拆开；三连音写作 (3 … )
+      const rawTokens = cleanedLines.join(' ')
+        .replace(/:\|:/g, ' \u0001RS\u0001 ').replace(/\|:/g, ' \u0001S\u0001 ').replace(/:\|/g, ' \u0001R\u0001 ')
+        .replace(/\|/g, ' | ')
+        .replace(/\u0001RS\u0001/g, ':|:').replace(/\u0001S\u0001/g, '|:').replace(/\u0001R\u0001/g, ':|')
+        .replace(/\(\s*3\b/g, ' (3 ').replace(/\)/g, ' ) ')
+        .trim().split(/\s+/).filter(Boolean);
       const baseMidi = KEY_BASE_MIDI[STATE.key] || 60;
       const degreeToSemitone = { '1': 0, '2': 2, '3': 4, '4': 5, '5': 7, '6': 9, '7': 11 };
       const parsed = [];
       const displayTokens = [];
       let hasNoteInMeasure = false;
+      let tupletN = 0;
+      let pendingRepeatStart = false;
 
       for (const tok of rawTokens) {
-        if (tok === '|') {
-          displayTokens.push({ text: '|', isBar: true, noteIdx: -1 });
+        if (tok === '|' || tok === '|:' || tok === ':|' || tok === ':|:') {
+          displayTokens.push({ text: tok, isBar: true, noteIdx: -1 });
           if (parsed.length > 0) {
             parsed[parsed.length - 1].barAfter = true;
+            if (tok.startsWith(':')) parsed[parsed.length - 1].repeatEnd = true;
           }
+          if (tok.endsWith(':')) pendingRepeatStart = true;
           hasNoteInMeasure = false;
           continue;
         }
+        if (tok === '(3') { tupletN = 3; displayTokens.push({ text: '(3', isDash: true, noteIdx: -1 }); continue; }
+        if (tok === ')') { if (tupletN) displayTokens.push({ text: ')', isDash: true, noteIdx: -1 }); tupletN = 0; continue; }
         if (/^-+$/.test(tok)) {
           if (hasNoteInMeasure && parsed.length > 0) {
-            parsed[parsed.length - 1].duration += tok.length;
+            const last = parsed[parsed.length - 1];
+            last.duration += last.tuplet ? tok.length * 2 / last.tuplet : tok.length;
             displayTokens.push({ text: tok, isDash: true, noteIdx: -1 });
           }
           continue;
@@ -6473,6 +6511,7 @@
         else if (suffix === '=') dur = 0.25;
         else if (suffix === '_') dur = 0.5;
         else if (suffix === '.') dur = 1.5;
+        if (tupletN) dur = dur * 2 / tupletN;
 
         const noteIdx = parsed.length;
         if (deg === '0') {
@@ -6486,6 +6525,8 @@
           const midi = baseMidi + semi + (upOct - downOct) * 12;
           parsed.push({ midi, duration: dur, isRest: false });
         }
+        if (tupletN) parsed[noteIdx].tuplet = tupletN;
+        if (pendingRepeatStart) { parsed[noteIdx].repeatStart = true; pendingRepeatStart = false; }
         displayTokens.push({ text: tok, isBar: false, noteIdx });
         hasNoteInMeasure = true;
       }
@@ -6510,7 +6551,7 @@
       if (countEl) countEl.textContent = `${parsed.length} 音`;
       container.innerHTML = displayTokens.map(dt => {
         if (dt.isBar) {
-          return `<span class="text-slate-300 px-0.5 select-none">|</span>`;
+          return `<span class="text-slate-300 px-0.5 select-none">${dt.text}</span>`;
         }
         if (dt.isDash) {
           return `<span class="text-slate-400 px-0.5 select-none">${dt.text}</span>`;
