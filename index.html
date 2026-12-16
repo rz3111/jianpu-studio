@@ -4238,7 +4238,7 @@
           if (!n.hd.hollow) {
             const bc = beamCountFromRuns(n.runs, bt);
             if (bc >= 1) n.duration = 1 / Math.pow(2, bc);
-            else n.duration = hasFlag(n.hd, n.stem) ? 0.5 : 1;
+            else { n.fromFlag = hasFlag(n.hd, n.stem); n.duration = n.fromFlag ? 0.5 : 1; }
           }
           if (n.hasDot) n.duration *= 1.5;
           delete n.runs;
@@ -4437,8 +4437,32 @@
       Object.keys(tsVotes).forEach(k => { if (!timeSig || tsVotes[k] > tsVotes[timeSig]) timeSig = k; });
 
       // v6：小节线 / 反复记号 → 落到旋律序列上；整小节休止 (全休止符独占一小节) 时值 = 拍号容量
-      const cap = timeSig ? (+timeSig.split('/')[0]) * 4 / (+timeSig.split('/')[1]) : 4;
-      staves.forEach(st => {
+      let cap = timeSig ? (+timeSig.split('/')[0]) * 4 / (+timeSig.split('/')[1]) : 4;
+      // 没读到拍号：用各小节时值的众数推断小节容量 (≥3 个小节且过半一致才采用)
+      let capKnown = !!timeSig, inferredTimeSig = null;
+      if (!timeSig) {
+        const sums = {};
+        let nm = 0;
+        staves.forEach(st => {
+          if (st.inMelody === false) return;
+          const mel = st._notes.filter(n => !n.chordSecondary);
+          const bxs = st.barlines.concat([Infinity]);
+          let bi = 0, cur = 0, cnt = 0;
+          for (const n of mel) {
+            const x = n.chordX ?? n.hd.cx;
+            while (x > bxs[bi]) { if (cnt >= 2) { const k = Math.round(cur * 8) / 8; sums[k] = (sums[k] || 0) + 1; nm++; } bi++; cur = 0; cnt = 0; }
+            cur += n.duration; cnt++;
+          }
+          if (cnt >= 2) { const k = Math.round(cur * 8) / 8; sums[k] = (sums[k] || 0) + 1; nm++; }
+        });
+        let bestK = null;
+        Object.keys(sums).forEach(k => { if (bestK === null || sums[k] > sums[bestK]) bestK = k; });
+        if (bestK !== null && nm >= 3 && sums[bestK] >= nm * 0.5 && +bestK >= 1) {
+          cap = +bestK; capKnown = true;
+          inferredTimeSig = { 2: '2/4', 3: '3/4', 4: '4/4', 1.5: '3/8', 6: '6/4', 5: '5/4' }[cap] || null;
+        }
+      }
+      staves.forEach((st, sIdx) => {
         const mel = st._notes.filter(n => !n.chordSecondary);
         const xOf = (n) => (n.chordX !== undefined ? n.chordX : n.hd.cx);
         for (const bx of st.barlines) {
@@ -4458,7 +4482,7 @@
         if (cur.length) meas.push(cur);
         for (const m of meas) if (m.length === 1 && m[0].isRest && m[0].kind === 'whole') m[0].duration = cap;
         // 小节时值校验 → 补漏检的三连音：小节超出 d，且恰有连续 3 个时值同为 d 的音 (常见于连音数字与符杠粘连)
-        if (timeSig) {
+        if (capKnown) {
           for (const m of meas) {
             const sum = m.reduce((a, n) => a + n.duration, 0);
             const over = sum - cap;
@@ -4475,10 +4499,30 @@
               break;
             }
           }
+          // 小节时值校验 → 修正符杠/符尾计数：低清图中两根符杠糊成三根 (十六分读成三十二分)、
+          // 或误把邻近墨迹当符尾 (四分读成八分)。若把某一时值的全部实心音符时值 ×2 (或 ÷2) 恰好补齐小节，就采用
+          const lastStaff = sIdx === staves.length - 1 || staves.slice(sIdx + 1).every(o => o.system === st.system);
+          meas.forEach((m, mi) => {
+            if (m.some(n => n.tuplet)) return;
+            const sum = m.reduce((a, n) => a + n.duration, 0);
+            const diff = cap - sum;
+            if (Math.abs(diff) < 0.02) return;
+            if (diff > 0 && ((sIdx === 0 && mi === 0) || (lastStaff && mi === meas.length - 1))) return; // 弱起 / 结尾不完整小节
+            const filled = m.filter(n => !n.isRest && !n.hd.hollow && n.duration <= 1.5);
+            const durs = Array.from(new Set(filled.map(n => n.duration))).sort((a, b) => diff > 0 ? a - b : b - a);
+            for (const d of durs) {
+              const grp = filled.filter(n => n.duration === d);
+              // 只修两种已知误差：符杠多数 (≤1/8 拍的音 ×2)、误判符尾 (单独带“符尾”的八分音 ×2)
+              if (diff < 0) continue;
+              if (!(d <= 0.125 || (d === 0.5 && grp.every(n => n.fromFlag)))) continue;
+              const delta = diff > 0 ? grp.length * d : -grp.length * d / 2;
+              if (Math.abs(delta - diff) < 0.02) { grp.forEach(n => { n.duration = diff > 0 ? d * 2 : d / 2; n.durationRepaired = true; }); break; }
+            }
+          });
         }
       });
 
-      return { staves, nb, t, S, keyFifths, timeSig, debug };
+      return { staves, nb, t, S, keyFifths, timeSig, inferredTimeSig, debug };
     }
 
     // 按谱线间距自适应缩放：目标线距 ≈16px (小图放大、超大图缩小)，提高细符干/符杠的分辨率
