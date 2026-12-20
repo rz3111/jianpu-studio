@@ -319,6 +319,124 @@
     @keyframes fxFlow { from { background-position: 200% 0; } to { background-position: -200% 0; } }
     /* 上传区悬停呼吸 */
     #audioDropZone:hover, [id$="DropZone"]:hover { box-shadow: 0 10px 30px -12px rgba(99,102,241,.35), inset 0 0 0 1px rgba(99,102,241,.15); }
+
+    /* ================= v2.3 液态玻璃 Liquid Glass ================= */
+    body { background-color: #e9ebff; }
+    .art-bg { background:
+        radial-gradient(1200px 700px at 0% 0%, rgba(99,102,241,.42), transparent 60%),
+        radial-gradient(900px 700px at 100% 0%, rgba(236,72,153,.32), transparent 60%),
+        radial-gradient(900px 800px at 80% 100%, rgba(34,211,238,.30), transparent 60%),
+        radial-gradient(800px 700px at 10% 100%, rgba(168,85,247,.35), transparent 60%),
+        linear-gradient(135deg, #eef0ff, #f7ecff 50%, #e8f6ff); }
+    .glow-orb { opacity: .85; filter: blur(70px); mix-blend-mode: multiply; }
+    .orb-1 { width: 620px; height: 620px; background: radial-gradient(circle at 30% 30%, #818cf8, #6366f1 60%, transparent 70%); }
+    .orb-2 { width: 680px; height: 680px; background: radial-gradient(circle at 40% 40%, #f472b6, #c084fc 60%, transparent 70%); }
+    .orb-3 { width: 460px; height: 460px; background: radial-gradient(circle, #22d3ee, #60a5fa 60%, transparent 70%); }
+    .orb-4 { width: 420px; height: 420px; top: 55%; left: 8%; background: radial-gradient(circle, #fbbf24aa, #fb7185 55%, transparent 70%); animation-duration: 26s; animation-delay: -4s; opacity: .55; }
+    .aurora { position: absolute; inset: -30%; background: conic-gradient(from 0deg at 50% 50%, rgba(99,102,241,.0), rgba(99,102,241,.22), rgba(236,72,153,.18), rgba(34,211,238,.20), rgba(99,102,241,.0)); filter: blur(90px); animation: auroraSpin 60s linear infinite; }
+    @keyframes auroraSpin { to { transform: rotate(360deg); } }
+
+    /* 玻璃本体：半透明 + 强模糊 + 饱和 + 多层内高光 */
+    .art-glass, .lg-glass, header.art-nav {
+      background: linear-gradient(135deg, rgba(255,255,255,.58) 0%, rgba(255,255,255,.30) 55%, rgba(255,255,255,.42) 100%) !important;
+      backdrop-filter: blur(28px) saturate(210%) brightness(1.04);
+      -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.04);
+      border: 1px solid rgba(255,255,255,.55) !important;
+      box-shadow:
+        inset 0 1px 0 0 rgba(255,255,255,.95),
+        inset 0 -1px 0 0 rgba(255,255,255,.35),
+        inset 1px 0 0 0 rgba(255,255,255,.45),
+        inset 18px 18px 40px -30px rgba(255,255,255,.95),
+        inset -14px -14px 36px -30px rgba(129,140,248,.45),
+        0 24px 60px -24px rgba(67,56,202,.35),
+        0 6px 18px -6px rgba(15,23,42,.10) !important;
+    }
+    header.art-nav { border-width: 0 0 1px 0 !important; border-radius: 0; }
+    .art-glass:hover { box-shadow:
+        inset 0 1px 0 0 rgba(255,255,255,1), inset 0 -1px 0 0 rgba(255,255,255,.4), inset 1px 0 0 0 rgba(255,255,255,.5),
+        inset 18px 18px 40px -28px rgba(255,255,255,1), inset -14px -14px 36px -28px rgba(129,140,248,.55),
+        0 30px 70px -24px rgba(67,56,202,.42), 0 8px 22px -6px rgba(15,23,42,.12) !important; }
+    /* 液态边缘：镜面高光描边（左上亮、右下彩） */
+    .fx-card::before {
+      background: linear-gradient(135deg, rgba(255,255,255,1) 0%, rgba(255,255,255,.15) 30%, rgba(255,255,255,0) 50%, rgba(196,181,253,.55) 80%, rgba(244,114,182,.5) 100%) !important;
+      padding: 1.2px !important;
+    }
+    /* 顶部弧形镜面反光 */
+    .fx-card > .lg-shine { position: absolute !important; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0 !important; overflow: hidden; }
+    .lg-shine::before { content: ''; position: absolute; left: -10%; right: -10%; top: -60%; height: 90%; border-radius: 50%;
+      background: radial-gradient(ellipse at 50% 100%, rgba(255,255,255,.55), rgba(255,255,255,0) 60%); opacity: .7; }
+    .lg-shine::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
+      background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,.45) 50%, transparent 80%); transform: skewX(-12deg); }
+    .fx-card:hover > .lg-shine::after { animation: lgSheen 1.3s var(--ease-out); }
+    @keyframes lgSheen { from { left: -60%; } to { left: 130%; } }
+    .fx-card::after { background: radial-gradient(360px circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.55), rgba(255,255,255,0) 55%) !important; mix-blend-mode: soft-light; }
+    /* Chromium：真实折射 */
+    .lg-refract { backdrop-filter: url(#lgRefract) blur(18px) saturate(220%) brightness(1.05) !important; }
+
+    /* 卡片内的白色子块、输入控件也变为玻璃 */
+    main .art-glass [class*="bg-white/"], main .art-glass .bg-white, main .art-glass [class*="bg-slate-50"], main .art-glass [class*="bg-slate-100"] {
+      background-color: rgba(255,255,255,.42) !important; border-color: rgba(255,255,255,.75) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 1px 2px rgba(15,23,42,.04);
+    }
+    main select, main input[type=text], main input[type=password], main textarea {
+      background-color: rgba(255,255,255,.5) !important; border-color: rgba(255,255,255,.8) !important;
+      box-shadow: inset 0 1px 2px rgba(15,23,42,.06), inset 0 -1px 0 rgba(255,255,255,.7);
+      backdrop-filter: blur(10px);
+    }
+    main details { background-color: rgba(255,255,255,.32) !important; border-color: rgba(255,255,255,.7) !important; }
+    .art-parchment { background-color: rgba(255,255,255,.80) !important; backdrop-filter: blur(20px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,1), 0 30px 60px -28px rgba(67,56,202,.30), 0 0 0 1px rgba(255,255,255,.7) !important; }
+
+    /* 主按钮：凝胶高光 */
+    .art-glow-btn, .play-glow-btn { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 6px rgba(0,0,0,.12), 0 10px 26px -8px rgba(99,102,241,.6) !important; }
+    .play-glow-btn { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 6px rgba(0,0,0,.12), 0 10px 26px -8px rgba(16,185,129,.6) !important; }
+    .art-glow-btn::before, .play-glow-btn::before { content: ''; position: absolute; left: 8%; right: 8%; top: 1px; height: 48%; border-radius: 9999px 9999px 40% 40%; background: linear-gradient(to bottom, rgba(255,255,255,.28), rgba(255,255,255,0)); pointer-events: none; }
+    .play-glow-btn { position: relative; overflow: hidden; }
+    /* 顶部标签栏：玻璃胶囊 */
+    #tabAudio, #tabImage, #tabXml, #tabAiCreate { position: relative; }
+    #tabAudio[class*="bg-gradient"], #tabImage[class*="bg-gradient"], #tabXml[class*="bg-gradient"], #tabAiCreate[class*="bg-gradient"] {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 5px rgba(0,0,0,.15), 0 8px 18px -6px rgba(99,102,241,.6); }
+
+    /* ================= AI 音律分析引擎 ================= */
+    .engine-widget { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: 9999px !important; overflow: hidden; min-width: 300px; max-width: 100%; }
+    .engine-orb { position: relative; width: 40px; height: 40px; flex-shrink: 0; }
+    .engine-orb > span { position: absolute; inset: 0; border-radius: 50%; }
+    .orb-spin { background: conic-gradient(from 0deg, #6366f1, #a855f7, #ec4899, #22d3ee, #6366f1); filter: blur(1px); animation: orbRot 6s linear infinite; box-shadow: 0 0 18px rgba(139,92,246,.55); }
+    .orb-core { inset: 4px !important; background: radial-gradient(circle at 35% 30%, #fff, rgba(255,255,255,.65) 25%, rgba(199,210,254,.35) 60%, rgba(99,102,241,.25)); backdrop-filter: blur(6px); box-shadow: inset 0 0 8px rgba(255,255,255,.9); animation: orbBreath 3.2s ease-in-out infinite; }
+    .orb-wave { border: 2px solid rgba(139,92,246,.6); opacity: 0; }
+    @keyframes orbRot { to { transform: rotate(360deg); } }
+    @keyframes orbBreath { 0%,100% { transform: scale(.92); } 50% { transform: scale(1); } }
+    @keyframes orbWave { from { transform: scale(.9); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+    .engine-meta { display: flex; flex-direction: column; line-height: 1.15; }
+    .engine-label { display: flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 800; letter-spacing: .18em; color: #4f46e5;
+      background: linear-gradient(90deg, #4f46e5, #a855f7, #ec4899, #4f46e5); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: fxFlow 6s linear infinite; }
+    .engine-pct { font-family: 'JetBrains Mono', monospace; letter-spacing: 0; }
+    .engine-status { font-size: 12.5px; font-weight: 600; color: #1e1b4b; max-width: 220px; }
+    .engine-eq { display: flex; align-items: center; gap: 2.5px; height: 28px; margin-left: auto; }
+    .engine-eq i { display: block; width: 3px; height: 100%; border-radius: 9999px; background: linear-gradient(to top, #6366f1, #a855f7 55%, #22d3ee);
+      transform: scaleY(.18); transform-origin: center; animation: eqIdle 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.15s); box-shadow: 0 0 6px rgba(139,92,246,.4); }
+    @keyframes eqIdle { 0%,100% { transform: scaleY(.15); opacity: .55; } 50% { transform: scaleY(.38); opacity: .85; } }
+    @keyframes eqBusy { 0% { transform: scaleY(.2); } 25% { transform: scaleY(1); } 50% { transform: scaleY(.45); } 75% { transform: scaleY(.85); } 100% { transform: scaleY(.25); } }
+    .engine-progress { position: absolute; left: 18px; right: 18px; bottom: 3px; height: 2px; border-radius: 9999px; background: rgba(99,102,241,.12); opacity: 0; transition: opacity .4s; }
+    .engine-progress span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #6366f1, #ec4899, #22d3ee); box-shadow: 0 0 10px rgba(236,72,153,.7); transition: width .5s var(--ease-out); }
+    .engine-sweep { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.75) 50%, transparent 70%); background-size: 250% 100%; }
+    /* 分析中 */
+    .engine-widget[data-state="busy"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 0 0 1px rgba(168,85,247,.35), 0 12px 40px -10px rgba(168,85,247,.65), 0 0 60px -10px rgba(34,211,238,.45) !important; }
+    .engine-widget[data-state="busy"] .orb-spin { animation-duration: .9s; filter: blur(.5px) saturate(1.4); box-shadow: 0 0 26px rgba(236,72,153,.75), 0 0 46px rgba(99,102,241,.5); }
+    .engine-widget[data-state="busy"] .orb-core { animation: orbBreath .7s ease-in-out infinite; }
+    .engine-widget[data-state="busy"] .orb-wave { animation: orbWave 1.4s var(--ease-out) infinite; }
+    .engine-widget[data-state="busy"] .orb-wave.w2 { animation-delay: .7s; border-color: rgba(34,211,238,.6); }
+    .engine-widget[data-state="busy"] .engine-eq i { animation: eqBusy .9s ease-in-out infinite; animation-delay: calc(var(--i) * -0.07s); box-shadow: 0 0 10px rgba(236,72,153,.6); }
+    .engine-widget[data-state="busy"] .engine-progress { opacity: 1; }
+    .engine-widget[data-state="busy"] .engine-sweep { opacity: 1; animation: fxFlow 1.8s linear infinite; }
+    .engine-widget[data-state="busy"] .engine-status { background: linear-gradient(90deg, #1e1b4b, #7c3aed, #db2777, #1e1b4b); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: fxFlow 2.2s linear infinite; }
+    .engine-widget[data-state="done"] .orb-spin { background: conic-gradient(from 0deg, #10b981, #34d399, #22d3ee, #10b981); box-shadow: 0 0 22px rgba(16,185,129,.7); }
+    .engine-widget[data-state="done"] .orb-wave { border-color: rgba(16,185,129,.7); animation: orbWave 1s var(--ease-out) 2; }
+    /* 分析时乐谱纸扫描光 */
+    body.jp-busy .art-parchment { position: relative; }
+    body.jp-busy .art-parchment::after { content: ''; position: absolute; left: 0; right: 0; height: 120px; top: 0; pointer-events: none; border-radius: inherit;
+      background: linear-gradient(to bottom, transparent, rgba(139,92,246,.10) 45%, rgba(236,72,153,.14) 50%, rgba(34,211,238,.08) 55%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); animation: scanY 2.2s ease-in-out infinite; }
+    @keyframes scanY { 0% { transform: translateY(-120px); } 100% { transform: translateY(calc(100vh)); } }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
@@ -332,7 +450,17 @@
     <div class="glow-orb orb-1"></div>
     <div class="glow-orb orb-2"></div>
     <div class="glow-orb orb-3"></div>
+    <div class="glow-orb orb-4"></div>
+    <div class="aurora"></div>
   </div>
+  <!-- 液态玻璃折射滤镜 (Chromium 内核用于 backdrop-filter) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="lgRefract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+      <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
 
   <!-- 顶部艺术导航栏 (已去掉开源导出按钮，替换为优雅的现代艺术状态栏) -->
   <header class="art-nav sticky top-0 z-40 transition-all duration-300">
@@ -386,7 +514,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 mb-4 items-center animate-fadeInUp">
       <!-- 左侧：三联胶囊主按钮组 (严格对齐左侧栏宽度) -->
       <div class="col-span-12 lg:col-span-4 xl:col-span-3">
-        <div class="grid grid-cols-2 sm:grid-cols-4 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl sm:rounded-full border border-slate-200/90 shadow-md shadow-indigo-500/10 gap-1">
+        <div id="tabBarGlass" class="lg-glass grid grid-cols-2 sm:grid-cols-4 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl sm:rounded-full border border-slate-200/90 shadow-md shadow-indigo-500/10 gap-1">
           <button id="tabAudio" onclick="switchInputTab('audio')" class="py-2 px-1.5 text-[11px] font-bold rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm transition-all duration-300 flex items-center justify-center space-x-1 cursor-pointer whitespace-nowrap">
             <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/></svg>
             <span>音频转谱</span>
@@ -408,11 +536,19 @@
       <!-- 中间占位留白 -->
       <div class="hidden xl:block xl:col-span-6"></div>
 
-      <!-- 右侧：无外框通透 AI 音律分析动态效果 (直接悬浮于右侧栏上方，无圆角矩形边框) -->
-      <div class="col-span-12 lg:col-span-8 xl:col-span-3 flex items-center justify-between lg:justify-end space-x-3.5 px-1">
-        <div class="text-left min-w-0">
-          <div class="flex items-center gap-1.5"><span class="fx-dot w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span><div id="engineStatusIndicator" class="text-xs text-slate-500 truncate">AI 音律分析引擎已就绪</div></div>
+      <!-- 右侧：AI 音律分析引擎（液态玻璃胶囊 + 分析动画） -->
+      <div class="col-span-12 lg:col-span-8 xl:col-span-3 flex items-center lg:justify-end">
+        <div id="engineWidget" class="engine-widget lg-glass" data-state="idle">
+          <div class="engine-orb" aria-hidden="true"><span class="orb-spin"></span><span class="orb-core"></span><span class="orb-wave"></span><span class="orb-wave w2"></span></div>
+          <div class="engine-meta min-w-0">
+            <div class="engine-label"><span>AI AUDIO ENGINE</span><span id="enginePct" class="engine-pct"></span></div>
+            <div id="engineStatusIndicator" class="engine-status truncate">AI 音律分析引擎已就绪</div>
+          </div>
+          <div class="engine-eq" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i><i style="--i:15"></i></div>
+          <div class="engine-progress"><span id="engineProgressBar"></span></div>
+          <div class="engine-sweep" aria-hidden="true"></div>
         </div>
+      </div>
       </div>
     </div>
 
@@ -9023,6 +9159,77 @@
     }
     function init() { initCards(); initRanges(); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
+  </script>
+
+  <script>
+  /* v2.3 液态玻璃与 AI 引擎动画控制 */
+  (function () {
+    const W = () => document.getElementById('engineWidget');
+    let busyCount = 0, idleTimer = null, busySince = 0;
+    function setState(st) { const w = W(); if (w) w.dataset.state = st; document.body.classList.toggle('jp-busy', st === 'busy'); }
+    function setPct(p) {
+      const bar = document.getElementById('engineProgressBar'), lab = document.getElementById('enginePct');
+      if (bar) bar.style.width = p == null ? '35%' : Math.max(3, Math.min(100, p)) + '%';
+      if (lab) lab.textContent = p == null ? '' : Math.round(p) + '%';
+      if (bar) bar.classList.toggle('indet', p == null);
+    }
+    function busy(text) {
+      clearTimeout(idleTimer); busyCount++; if (busyCount === 1) busySince = Date.now();
+      const st = document.getElementById('engineStatusIndicator');
+      if (text && st) st.textContent = text;
+      setState('busy'); if (!document.getElementById('enginePct').textContent) setPct(null);
+    }
+    function idle(text) {
+      busyCount = Math.max(0, busyCount - 1); if (busyCount) return;
+      const wait = Math.max(0, 1100 - (Date.now() - busySince));
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        setPct(100); setState('done');
+        const st = document.getElementById('engineStatusIndicator');
+        if (st) st.textContent = text || '分析完成';
+        idleTimer = setTimeout(() => { setState('idle'); setPct(0); document.getElementById('enginePct').textContent = ''; if (st) st.textContent = 'AI 音律分析引擎已就绪'; }, 1800);
+      }, wait);
+    }
+    window.jpEngine = { busy, idle };
+    // 监听原有状态文字：出现百分比时更新进度
+    function watchStatus() {
+      const st = document.getElementById('engineStatusIndicator'); if (!st) return;
+      new MutationObserver(() => {
+        const t = st.textContent || '';
+        const m = t.match(/(\d{1,3})%/);
+        if (W() && W().dataset.state === 'busy' && m) setPct(+m[1]);
+        if (/分析中|识别中|分离|下载|加载模型|处理/.test(t) && W() && W().dataset.state !== 'busy') { busyCount++; busySince = Date.now(); setState('busy'); setPct(m ? +m[1] : null); }
+      }).observe(st, { childList: true, characterData: true, subtree: true });
+    }
+    function wrapAsync(name, label, doneText) {
+      const f = window[name]; if (typeof f !== 'function') return;
+      window[name] = function () {
+        busy(label);
+        let r; try { r = f.apply(this, arguments); } catch (e) { idle('分析出错'); throw e; }
+        if (r && typeof r.then === 'function') r.then(() => idle(doneText), () => idle('分析出错')); else idle(doneText);
+        return r;
+      };
+    }
+    function init() {
+      watchStatus();
+      wrapAsync('runAudioTranscription', '正在提取音高与节奏…', '音频转谱完成');
+      wrapAsync('runGeminiVisionOmr', 'Gemini 视觉识谱中…', '视觉识谱完成');
+      wrapAsync('processSheetImage', '五线谱光学识谱中…', '识谱完成');
+      wrapAsync('loadDemoMusicXml', '解析 MusicXML…', '导入完成');
+      wrapAsync('loadDemoAudio', '合成并分析示例音频…', '音频转谱完成');
+      wrapAsync('loadDemoSheetImage', '五线谱光学识谱中…', '识谱完成');
+      // 卡片加镜面反光层；Chromium 开启真实折射
+      document.querySelectorAll('main .art-glass').forEach(el => {
+        if (!el.querySelector(':scope > .lg-shine')) { const s = document.createElement('span'); s.className = 'lg-shine'; s.setAttribute('aria-hidden', 'true'); el.appendChild(s); }
+      });
+      const chromium = !!window.chrome && /Chrome|Chromium|Edg\//.test(navigator.userAgent) && !/Firefox/.test(navigator.userAgent);
+      if (chromium && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelectorAll('#engineWidget, #tabBarGlass').forEach(el => el.classList.add('lg-refract'));
+      }
+      // 原有 runAudioTranscription 结束时会把文字设回“就绪”，这里交给 idle 处理
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else setTimeout(init, 0);
   })();
   </script>
 </body>
