@@ -718,6 +718,24 @@
               </select>
             </div>
           </div>
+          <!-- 重新提取 / 试听 / 保存（音频模式且已加载音频时显示） -->
+          <div id="audioActionPanel" class="hidden space-y-2 pt-3 border-t border-slate-200/60">
+            <!-- 重新分析按钮 -->
+            <button onclick="runAudioTranscription()" class="art-glow-btn w-full py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center space-x-2 cursor-pointer shadow-sm">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span>重新执行精准音高提取 & 简谱生成</span>
+            </button>
+
+            <!-- 提取的单声道音轨试听与导出 -->
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btnPreviewExtractedMono" onclick="togglePreviewExtractedMono()" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200/80 transition cursor-pointer shadow-2xs flex items-center justify-center space-x-1">
+                <span>🔊 试听提取音轨</span>
+              </button>
+              <button onclick="downloadExtractedMonoWav()" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 transition cursor-pointer shadow-2xs flex items-center justify-center space-x-1">
+                <span>💾 保存单声道 WAV</span>
+              </button>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -998,21 +1016,6 @@
             </div>
           </div>
 
-          <!-- 重新分析按钮 -->
-          <button onclick="runAudioTranscription()" class="art-glow-btn w-full py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center space-x-2 cursor-pointer shadow-sm">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span>重新执行精准音高提取 & 简谱生成</span>
-          </button>
-
-          <!-- 提取的单声道音轨试听与导出 -->
-          <div class="grid grid-cols-2 gap-2">
-            <button id="btnPreviewExtractedMono" onclick="togglePreviewExtractedMono()" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200/80 transition cursor-pointer shadow-2xs flex items-center justify-center space-x-1">
-              <span>🔊 试听提取音轨</span>
-            </button>
-            <button onclick="downloadExtractedMonoWav()" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 transition cursor-pointer shadow-2xs flex items-center justify-center space-x-1">
-              <span>💾 保存单声道 WAV</span>
-            </button>
-          </div>
         </div>
 
         <!-- 内置经典高准确度演示音频 -->
@@ -1285,6 +1288,13 @@
 
   <!-- 核心 JavaScript 引擎 -->
   <script>
+    function syncAudioActionPanel() {
+      const p = document.getElementById('audioActionPanel');
+      const w = document.getElementById('waveformContainer');
+      if (!p || !w) return;
+      const tab = window.__jpTab || 'audio';
+      p.classList.toggle('hidden', tab !== 'audio' || w.classList.contains('hidden'));
+    }
     /**
      * ============================================================================
      * 1. 全局状态与乐理常量
@@ -1469,6 +1479,7 @@
       if (panelAudio) panelAudio.classList.add('hidden');
       const audioSidePanel = document.getElementById('audioSidePanel');
       if (audioSidePanel) audioSidePanel.classList.toggle('hidden', tab !== 'audio');
+      window.__jpTab = tab; syncAudioActionPanel();
       if (panelImage) panelImage.classList.add('hidden');
       if (panelXml) panelXml.classList.add('hidden');
       if (panelAiCreate) panelAiCreate.classList.add('hidden');
@@ -1640,7 +1651,7 @@
         document.getElementById('scoreTitleInput').value = cleanName;
         document.getElementById('audioFileName').textContent = file.name;
         document.getElementById('audioDurationLabel').textContent = `${audioBuffer.duration.toFixed(1)}s`;
-        document.getElementById('waveformContainer').classList.remove('hidden');
+        document.getElementById('waveformContainer').classList.remove('hidden'); syncAudioActionPanel();
 
         const selectKeyEl = document.getElementById('selectKey');
         if (selectKeyEl) selectKeyEl.value = 'AUTO';
@@ -1690,7 +1701,7 @@
           document.getElementById('scoreTitleInput').value = '麦克风清唱录音';
           document.getElementById('audioFileName').textContent = '麦克风录音.webm';
           document.getElementById('audioDurationLabel').textContent = `${audioBuffer.duration.toFixed(1)}s`;
-          document.getElementById('waveformContainer').classList.remove('hidden');
+          document.getElementById('waveformContainer').classList.remove('hidden'); syncAudioActionPanel();
 
           const selectKeyEl = document.getElementById('selectKey');
           if (selectKeyEl) selectKeyEl.value = 'AUTO';
@@ -3980,7 +3991,7 @@
       STATE.currentAudioBuffer = buffer;
       document.getElementById('audioFileName').textContent = `${demo.title}.wav`;
       document.getElementById('audioDurationLabel').textContent = `${buffer.duration.toFixed(1)}s`;
-      document.getElementById('waveformContainer').classList.remove('hidden');
+      document.getElementById('waveformContainer').classList.remove('hidden'); syncAudioActionPanel();
       drawWaveform(buffer);
 
       STATE.notes = demo.seq.map(([midi, duration]) => ({ midi, duration, isRest: false }));
