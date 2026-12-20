@@ -688,6 +688,13 @@
     /* 蓝色主按钮内的图标与文字一律白色 */
     #playbackExportDock .play-glow-btn svg, #playbackExportDock .play-glow-btn *, .art-glow-btn svg, .art-glow-btn *, .play-glow-btn svg, .play-glow-btn *,
     main button[class*="bg-gradient"]:not([id^="tab"]) svg, main button[class*="bg-gradient"]:not([id^="tab"]) *, #centerViewSwitcher button[onclick^="openDualScoreModal"] svg { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+    /* 选中标签：系统蓝玻璃胶囊 */
+    #tabAudio[class*="bg-gradient"], #tabImage[class*="bg-gradient"], #tabXml[class*="bg-gradient"], #tabAiCreate[class*="bg-gradient"], #centerViewSwitcher button[class~="bg-indigo-600"] {
+      background: linear-gradient(180deg, rgba(56,152,255,.95), rgba(10,122,255,.92)) !important; color: #fff !important;
+      box-shadow: inset 1px 1.5px 0.5px -0.5px rgba(255,255,255,.75), inset -0.5px -1px 0.5px -0.5px rgba(255,255,255,.35), 0 4px 12px -4px rgba(10,132,255,.55) !important; }
+    #tabAudio[class*="bg-gradient"] *, #tabImage[class*="bg-gradient"] *, #tabXml[class*="bg-gradient"] *, #tabAiCreate[class*="bg-gradient"] *, #centerViewSwitcher button[class~="bg-indigo-600"] * { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+    #centerViewSwitcher button[class~="bg-indigo-600"] span[class*="bg-"], #tabAudio[class*="bg-gradient"] span[class*="bg-"] { background: rgba(255,255,255,.25) !important; box-shadow: none !important; }
+    #centerViewSwitcher button:not([class~="bg-indigo-600"]) span[class*="bg-"] { color: #0a84ff !important; -webkit-text-fill-color: #0a84ff !important; background: rgba(10,132,255,.1) !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
