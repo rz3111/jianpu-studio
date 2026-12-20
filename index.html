@@ -5553,6 +5553,14 @@
         // 含实心符头核的组件 (首音符+符干) 不是谱号
         const clefOk = clefCands.filter(c => c.h >= s * 4.5 || !(omrHasHeadCore(er, w, c, s) && omrVerticalStrokes(nb, w, c, 0.82).some(v => v.xb - v.xa + 1 <= Math.max(2, s * 0.25))));
         let clef = 'treble', clefComp = clefOk[0] || null;
+        // v8：谱表左端紧贴页码/排练号等数字时，谱线起点被拉长，第一个“高组件”是数字。
+        // 若首个候选不够高，而稍右处有上下都伸出五线的高 G 谱号形组件，则以它为谱号
+        if (!clefComp || clefComp.h < s * 4.5) {
+          const tall = comps.filter(c => c.x0 >= st.x0 - s && c.x0 <= st.x0 + s * 9 && c.h >= s * 4.8 && c.h <= s * 8.5 && c.w >= s * 1.2 && c.w <= s * 3.6 &&
+            c.y0 < st.lines[0] - s * 0.8 && c.y1 >= st.lines[3] && (!clefComp || c.x0 > clefComp.x1) && !omrHasHeadCore(er, w, c, s)).sort((a, b) => a.x0 - b.x0);
+          if (tall.length && (!clefComp || !(clefComp.y1 <= st.lines[4] + s * 0.3 && clefComp.y0 >= st.lines[0] - s * 0.5 && clefComp.h >= s * 2.6 &&
+              comps.some(d => d.x0 > clefComp.x1 - 1 && d.x0 < clefComp.x1 + s * 1.2 && d.w <= s * 0.7 && d.h <= s * 0.7 && d.area >= 3)))) clefComp = tall[0];
+        }
         if (clefComp) {
           const topRel = (clefComp.y0 - st.lines[0]) / s, botRel = (clefComp.y1 - st.lines[4]) / s;
           if (clefComp.h >= s * 4.8 || (topRel < -0.8 && botRel > 0.5)) clef = 'treble';
