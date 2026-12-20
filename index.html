@@ -362,6 +362,7 @@
       padding: 1.2px !important;
     }
     /* 顶部弧形镜面反光 */
+    details.fx-card { overflow: hidden; }
     .fx-card > .lg-shine { position: absolute !important; inset: 0; margin: 0 !important; border-radius: inherit; pointer-events: none; z-index: 0 !important; overflow: hidden; }
     .lg-shine::before { content: ''; position: absolute; left: -10%; right: -10%; top: -60%; height: 90%; border-radius: 50%;
       background: radial-gradient(ellipse at 50% 100%, rgba(255,255,255,.55), rgba(255,255,255,0) 60%); opacity: .7; }
@@ -9262,7 +9263,7 @@
       wrapAsync('loadDemoSheetImage', '五线谱光学识谱中…', '识谱完成');
       // 卡片加镜面反光层；Chromium 开启真实折射
       document.querySelectorAll('main .art-glass').forEach(el => {
-        if (!el.querySelector(':scope > .lg-shine')) { const s = document.createElement('span'); s.className = 'lg-shine'; s.setAttribute('aria-hidden', 'true'); el.appendChild(s); }
+        if (!el.querySelector(':scope > .lg-shine')) { const s = document.createElement('span'); s.className = 'lg-shine'; s.setAttribute('aria-hidden', 'true'); s.style.borderRadius = getComputedStyle(el).borderRadius; el.appendChild(s); }
       });
       const chromium = !!window.chrome && /Chrome|Chromium|Edg\//.test(navigator.userAgent) && !/Firefox/.test(navigator.userAgent);
       if (chromium && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
