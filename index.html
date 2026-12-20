@@ -437,6 +437,47 @@
     body.jp-busy .art-parchment::after { content: ''; position: absolute; left: 0; right: 0; height: 120px; top: 0; pointer-events: none; border-radius: inherit;
       background: linear-gradient(to bottom, transparent, rgba(139,92,246,.10) 45%, rgba(236,72,153,.14) 50%, rgba(34,211,238,.08) 55%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); animation: scanY 2.2s ease-in-out infinite; }
     @keyframes scanY { 0% { transform: translateY(-120px); } 100% { transform: translateY(calc(100vh)); } }
+
+    /* ================= v2.3b 简约毛玻璃（覆盖上面的液态玻璃参数） ================= */
+    body { background-color: #f3f4f8; }
+    .art-bg { background:
+        radial-gradient(1100px 650px at 8% -10%, rgba(129,140,248,.22), transparent 60%),
+        radial-gradient(900px 600px at 105% 105%, rgba(192,132,252,.16), transparent 60%),
+        linear-gradient(180deg, #f6f7fb 0%, #eef0f6 100%) !important; }
+    .aurora, .orb-3, .orb-4 { display: none; }
+    .glow-orb { opacity: .28; filter: blur(110px); mix-blend-mode: normal; }
+    .orb-1 { background: #a5b4fc; } .orb-2 { background: #d8b4fe; }
+    .art-bg::after { opacity: .22; }
+    /* 毛玻璃：更高雾度、更强模糊、细颗粒 */
+    .art-glass, .lg-glass, header.art-nav {
+      background: rgba(255,255,255,.68) !important;
+      backdrop-filter: blur(40px) saturate(160%) !important;
+      -webkit-backdrop-filter: blur(40px) saturate(160%) !important;
+      border: 1px solid rgba(255,255,255,.7) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 1px 2px rgba(15,23,42,.04), 0 12px 32px -16px rgba(15,23,42,.14) !important;
+    }
+    .art-glass:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(15,23,42,.05), 0 18px 40px -18px rgba(15,23,42,.18) !important; }
+    header.art-nav { background: rgba(255,255,255,.55) !important; border-width: 0 0 1px 0 !important; border-color: rgba(15,23,42,.06) !important; box-shadow: none !important; }
+    .lg-refract { backdrop-filter: blur(40px) saturate(160%) !important; }
+    /* 去掉彩色描边与顶部弧形反光，只保留极轻的悬停流光 */
+    .fx-card::before { display: none !important; }
+    .lg-shine::before { display: none; }
+    .lg-shine::after { background: linear-gradient(105deg, transparent 25%, rgba(255,255,255,.35) 50%, transparent 75%); }
+    .fx-card::after { background: radial-gradient(320px circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.45), transparent 60%) !important; mix-blend-mode: normal; }
+    /* 毛玻璃颗粒 */
+    .lg-shine { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); opacity: .18; mix-blend-mode: multiply; }
+    /* 内部子块：更素净的雾面 */
+    main .art-glass [class*="bg-white/"], main .art-glass .bg-white, main .art-glass [class*="bg-slate-50"], main .art-glass [class*="bg-slate-100"] {
+      background-color: rgba(255,255,255,.55) !important; border-color: rgba(15,23,42,.06) !important; box-shadow: none !important; }
+    main select, main input[type=text], main input[type=password], main textarea {
+      background-color: rgba(255,255,255,.7) !important; border-color: rgba(15,23,42,.08) !important; box-shadow: none; }
+    main details { background-color: rgba(255,255,255,.45) !important; border-color: rgba(15,23,42,.06) !important; }
+    .art-parchment { background-color: rgba(255,255,255,.88) !important; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 16px 40px -20px rgba(15,23,42,.14) !important; }
+    .art-glow-btn, .play-glow-btn { box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 16px -8px rgba(79,70,229,.55) !important; }
+    .play-glow-btn { box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 16px -8px rgba(5,150,105,.55) !important; }
+    .art-glow-btn::before, .play-glow-btn::before { opacity: .3; }
+    header.art-nav::after { opacity: .5; }
+    .engine-widget[data-state="busy"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 10px 30px -12px rgba(124,58,237,.45) !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
