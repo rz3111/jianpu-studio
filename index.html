@@ -484,6 +484,111 @@
     #engineWidget .engine-sweep { display: none; }
     #engineWidget { overflow: visible !important; }
     #engineWidget .engine-progress { left: 52px; right: 0; bottom: 0; }
+
+    /* ================= v2.4 Premium：克制、单一强调色、精致排版 =================
+       参考：Apple 系统控件（分段控制器）、Linear / Vercel 的中性色体系与黑色主按钮、Raycast 的精细边框与阴影 */
+    :root { --ink: #111114; --ink-2: #3f3f46; --ink-3: #71717a; --ink-4: #a1a1aa; --line: rgba(17,17,20,.08); --line-2: rgba(17,17,20,.12);
+            --accent: #5b5bd6; --accent-soft: rgba(91,91,214,.08); --surface: rgba(255,255,255,.82); --r: 16px; }
+    body { background: #f4f4f6 !important; color: var(--ink); font-feature-settings: "cv11", "ss01", "ss03"; -webkit-font-smoothing: antialiased; }
+    .art-bg { background: radial-gradient(1200px 520px at 50% -180px, rgba(91,91,214,.10), transparent 70%), #f4f4f6 !important; }
+    .art-bg::after, .glow-orb, .aurora { display: none !important; }
+
+    /* 表面：白色雾面玻璃、极细边框、两层柔和阴影 */
+    .art-glass, .lg-glass { background: var(--surface) !important; backdrop-filter: blur(24px) saturate(140%) !important; -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+      border: 1px solid var(--line) !important; border-radius: var(--r) !important;
+      box-shadow: 0 1px 1px rgba(17,17,20,.03), 0 8px 24px -14px rgba(17,17,20,.12) !important; }
+    .art-glass:hover { box-shadow: 0 1px 1px rgba(17,17,20,.03), 0 12px 32px -16px rgba(17,17,20,.16) !important; }
+    header.art-nav { background: rgba(244,244,246,.72) !important; backdrop-filter: blur(20px) saturate(160%) !important; border: 0 !important; border-bottom: 1px solid var(--line) !important; box-shadow: none !important; }
+    header.art-nav::after, .lg-shine, .fx-card::before, .fx-card::after { display: none !important; }
+    .art-parchment { background: #fff !important; backdrop-filter: none !important; border-radius: 12px !important; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(17,17,20,.04) !important; }
+
+    /* 排版 */
+    main h2, main h3, details > summary { color: var(--ink) !important; letter-spacing: -.01em; }
+    main h2 > span:first-child.p-1\.5, main h2 span[class*="bg-indigo-50"] { background: transparent !important; padding: 0 !important; color: var(--ink-3) !important; }
+    main label, main .text-slate-600, main .text-slate-500 { color: var(--ink-3) !important; }
+    main .text-slate-400 { color: var(--ink-4) !important; }
+    main .text-slate-800, main .text-slate-900, main .text-slate-700 { color: var(--ink) !important; }
+    main [class*="text-indigo-"], main [class*="text-violet-"], main [class*="text-emerald-7"], main [class*="text-emerald-6"], main [class*="text-amber-"], main [class*="text-fuchsia-"], main [class*="text-teal-"] { color: var(--ink-2) !important; }
+    main .font-mono-score[class*="text-indigo"], #bpmValueLabel, #detectedKeyHint { color: var(--accent) !important; }
+    a[href*="aistudio"] { color: var(--accent) !important; }
+
+    /* 彩色底块统一为中性 */
+    main [class*="bg-indigo-50"], main [class*="bg-violet-50"], main [class*="bg-emerald-50"], main [class*="bg-amber-50"], main [class*="bg-fuchsia-50"], main [class*="bg-teal-50"], main [class*="bg-sky-50"], main [class*="bg-purple-50"],
+    main div[class*="bg-gradient"], main [class*="bg-slate-50"], main [class*="bg-slate-100"] {
+      background: rgba(17,17,20,.025) !important; border-color: var(--line) !important; box-shadow: none !important; }
+    main .art-glass [class*="bg-white/"], main .art-glass .bg-white { background: #fff !important; border-color: var(--line) !important; box-shadow: none !important; }
+    main [class*="border-indigo-"], main [class*="border-violet-"], main [class*="border-emerald-"], main [class*="border-amber-"], main [class*="border-dashed"] { border-color: var(--line-2) !important; }
+    #detectedKeyHint { background: var(--accent-soft) !important; border-color: transparent !important; }
+
+    /* 按钮：黑色主按钮 / 白色次按钮，无渐变 */
+    .art-glow-btn, .play-glow-btn, main button[class*="bg-gradient"], main button[class*="bg-indigo-6"], main button[class*="bg-violet-6"], main button[class*="bg-emerald-6"] {
+      background: var(--ink) !important; color: #fff !important; border: 0 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(17,17,20,.2), 0 4px 12px -4px rgba(17,17,20,.3) !important; }
+    .art-glow-btn:hover, .play-glow-btn:hover, main button[class*="bg-gradient"]:hover { background: #26262b !important; transform: translateY(-1px); }
+    .art-glow-btn::before, .art-glow-btn::after, .play-glow-btn::before { display: none !important; }
+    main button.sample-pill, main button.bg-white, main button[class~="bg-white/90"], main button[class~="bg-white/95"], main button[class~="bg-slate-100"] { background: #fff !important; color: var(--ink-2) !important; border: 1px solid var(--line-2) !important; box-shadow: 0 1px 1px rgba(17,17,20,.04) !important; font-weight: 500 !important; }
+    main button.sample-pill:hover, main button.bg-white:hover { background: #fafafa !important; border-color: rgba(17,17,20,.2) !important; transform: none; }
+    #btnRecordMic { background: #ef4444 !important; box-shadow: 0 0 0 4px rgba(239,68,68,.12) !important; border-radius: 12px !important; }
+    #playbackExportDock button:not(.play-glow-btn) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--ink-2) !important; }
+    #playbackExportDock button:not(.play-glow-btn):hover { background: rgba(17,17,20,.05) !important; }
+    #playbackExportDock svg { color: var(--ink-3) !important; }
+
+    /* 分段控制器（Apple 风格） */
+    #tabBarGlass { background: rgba(17,17,20,.05) !important; backdrop-filter: none !important; border: 0 !important; box-shadow: inset 0 0 0 1px rgba(17,17,20,.03) !important; padding: 3px !important; border-radius: 12px !important; }
+    #tabAudio, #tabImage, #tabXml, #tabAiCreate { background: transparent !important; color: var(--ink-3) !important; box-shadow: none !important; border-radius: 9px !important; font-weight: 500 !important; font-size: 12px !important; }
+    #tabAudio[class*="bg-gradient"], #tabImage[class*="bg-gradient"], #tabXml[class*="bg-gradient"], #tabAiCreate[class*="bg-gradient"] {
+      background: #fff !important; color: var(--ink) !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(17,17,20,.08), 0 0 0 .5px rgba(17,17,20,.08), 0 3px 8px -2px rgba(17,17,20,.08) !important; }
+    #centerViewSwitcher { background: rgba(17,17,20,.05) !important; border: 0 !important; box-shadow: none !important; border-radius: 12px !important; padding: 3px !important; backdrop-filter: none !important; }
+    #centerViewSwitcher button { border-radius: 9px !important; font-weight: 500 !important; }
+    #btnViewJianpu[class*="bg-indigo-600"], #btnViewOmr[class*="bg-indigo-600"], #centerViewSwitcher button[class*="bg-indigo-6"], #centerViewSwitcher button[class*="bg-violet-6"] { background: #fff !important; color: var(--ink) !important; box-shadow: 0 1px 2px rgba(17,17,20,.1), 0 0 0 .5px rgba(17,17,20,.08) !important; }
+
+    /* 表单控件 */
+    main select, main input[type=text], main input[type=password], main textarea { background: #fff !important; border: 1px solid var(--line-2) !important; border-radius: 10px !important; box-shadow: 0 1px 1px rgba(17,17,20,.03) !important; color: var(--ink) !important; backdrop-filter: none !important; }
+    main select:hover, main textarea:hover { border-color: rgba(17,17,20,.22) !important; }
+    main select:focus, main input:focus, main textarea:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 3px rgba(91,91,214,.15) !important; outline: none; }
+    input[type=range] { height: 4px; background: linear-gradient(var(--ink), var(--ink)) 0/var(--fill,50%) 100% no-repeat, rgba(17,17,20,.1) !important; }
+    input[type=range]::-webkit-slider-thumb { width: 16px; height: 16px; border: 0; background: #fff; box-shadow: 0 0 0 .5px rgba(17,17,20,.2), 0 1px 3px rgba(17,17,20,.25), 0 4px 10px -2px rgba(17,17,20,.15); }
+    main details { background: #fff !important; border: 1px solid var(--line) !important; border-radius: 12px !important; }
+    main details.art-glass { background: var(--surface) !important; border-radius: var(--r) !important; }
+    details > summary > span:last-child { transition: transform .3s var(--ease-out); }
+    details[open] > summary > span:last-child { transform: rotate(90deg); }
+
+    /* 可视化：深色画布更精致 */
+    #waveformContainer .bg-slate-950 { border-radius: 12px !important; border-color: rgba(255,255,255,.06) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04) !important; }
+
+    /* AI 引擎：中性色文字，光球为唯一亮点 */
+    .engine-label { background: none !important; -webkit-text-fill-color: var(--ink-4) !important; color: var(--ink-4) !important; letter-spacing: .16em; font-weight: 600; animation: none !important; }
+    .engine-pct { -webkit-text-fill-color: var(--accent) !important; }
+    .engine-status { color: var(--ink) !important; font-weight: 600; }
+    .engine-widget[data-state="busy"] .engine-status { background: linear-gradient(90deg, var(--ink) 30%, #8b8bf0 50%, var(--ink) 70%) !important; background-size: 250% 100% !important; -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent !important; }
+    .engine-eq i { width: 2px; background: var(--ink) !important; box-shadow: none !important; opacity: .7; }
+    .engine-widget[data-state="busy"] .engine-eq i { background: linear-gradient(to top, #5b5bd6, #c084fc) !important; opacity: 1; }
+    .engine-progress { background: rgba(17,17,20,.06) !important; }
+    .engine-progress span { background: var(--ink) !important; box-shadow: none !important; }
+    .orb-spin { background: conic-gradient(from 0deg, #5b5bd6, #a78bfa, #f0abfc, #93c5fd, #5b5bd6) !important; box-shadow: 0 0 14px rgba(91,91,214,.35) !important; }
+    .fx-dot::after { border-color: rgba(16,185,129,.35); }
+    body.jp-busy .art-parchment::after { background: linear-gradient(to bottom, transparent, rgba(91,91,214,.06) 50%, transparent) !important; }
+    footer { color: var(--ink-4) !important; }
+    #scoreTitleInput { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+    #scoreTitleInput:hover { border-color: var(--line) !important; } #scoreTitleInput:focus { border-color: var(--accent) !important; }
+    main .bg-slate-950 [class*="text-"], main .bg-slate-950 span { color: rgba(255,255,255,.6) !important; }
+    main .bg-slate-950 [class*="bg-slate-900"] { background: rgba(255,255,255,.06) !important; border-color: rgba(255,255,255,.08) !important; }
+    main button[class~="bg-emerald-50"], main button[class~="bg-indigo-50"], main button[class~="bg-rose-50"], main button[class~="bg-amber-50"], main button[class~="bg-violet-50"] { background: #fff !important; color: var(--ink-2) !important; border: 1px solid var(--line-2) !important; }
+    main button[class~="bg-emerald-50"]:hover, main button[class~="bg-indigo-50"]:hover { background: #fafafa !important; }
+    header .bg-gradient-to-tr { background: var(--ink) !important; box-shadow: 0 1px 2px rgba(17,17,20,.2), inset 0 1px 0 rgba(255,255,255,.12) !important; border-radius: 10px !important; }
+    header .group .blur { display: none !important; }
+    header h1 { background: none !important; -webkit-text-fill-color: var(--ink) !important; color: var(--ink) !important; font-family: 'Inter', 'Noto Sans SC', sans-serif !important; font-weight: 700 !important; letter-spacing: -.02em; }
+    header span[class*="from-indigo-50"] { background: rgba(17,17,20,.05) !important; color: var(--ink-3) !important; border-color: transparent !important; box-shadow: none !important; }
+    header a[href*="github.com"] { background: #fff !important; color: var(--ink) !important; border: 1px solid var(--line-2) !important; box-shadow: 0 1px 1px rgba(17,17,20,.04) !important; }
+    header a[href*="github.com"]:hover { background: #fafafa !important; }
+    #centerViewSwitcher button:not([class~="bg-indigo-600"]):not([class*="bg-gradient"]) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: var(--ink-3) !important; }
+    #centerViewSwitcher button[onclick^="openDualScoreModal"] { background: var(--ink) !important; color: #fff !important; box-shadow: 0 1px 2px rgba(17,17,20,.2) !important; }
+    #centerViewSwitcher button[onclick^="openDualScoreModal"] * { color: #fff !important; }
+    /* OMR 图例保留语义色 */
+    main span.border-emerald-500 { border-color: #10b981 !important; background: rgba(16,185,129,.18) !important; }
+    main span.border-amber-500 { border-color: #f59e0b !important; background: rgba(245,158,11,.18) !important; }
+    main span.border-rose-500 { border-color: #f43f5e !important; background: rgba(244,63,94,.18) !important; }
+    main span.border-indigo-600 { border-color: #5b5bd6 !important; background: rgba(91,91,214,.2) !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
@@ -1470,7 +1575,7 @@
       <span>•</span>
       <span>Web Audio API & High-Resolution Pitch Tracking</span>
       <span>•</span>
-      <span>现代艺术音乐工坊</span>
+      <span>MIT License</span>
     </div>
   </footer>
 
@@ -9277,6 +9382,25 @@
       // 原有 runAudioTranscription 结束时会把文字设回“就绪”，这里交给 idle 处理
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else setTimeout(init, 0);
+  })();
+  </script>
+
+  <script>
+  /* v2.4：静态界面去 emoji（保留乐理符号 ♩♪♫♭♮♯ 与 𝄞𝄢） */
+  (function () {
+    const re = /(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})\uFE0F?\s?/gu;
+    const keep = /[\u2669-\u266F]|[\u{1D100}-\u{1D1FF}]/u;
+    function strip(root) {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+      nodes.forEach(n => {
+        if (!n.nodeValue || n.parentElement && /SCRIPT|STYLE|TEXTAREA/.test(n.parentElement.tagName)) return;
+        const v = n.nodeValue.replace(re, m => keep.test(m) ? m : '');
+        if (v !== n.nodeValue) n.nodeValue = v;
+      });
+    }
+    function run() { document.querySelectorAll('header, main, footer').forEach(strip); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
   })();
   </script>
 </body>
