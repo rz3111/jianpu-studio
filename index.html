@@ -687,7 +687,7 @@
     main span.border-indigo-600 { border-color: #0a84ff !important; background: rgba(10,132,255,.2) !important; }
     /* 蓝色主按钮内的图标与文字一律白色 */
     #playbackExportDock .play-glow-btn svg, #playbackExportDock .play-glow-btn *, .art-glow-btn svg, .art-glow-btn *, .play-glow-btn svg, .play-glow-btn *,
-    main button[class*="bg-gradient"] svg, main button[class*="bg-gradient"] *, #centerViewSwitcher button[onclick^="openDualScoreModal"] svg { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+    main button[class*="bg-gradient"]:not([id^="tab"]) svg, main button[class*="bg-gradient"]:not([id^="tab"]) *, #centerViewSwitcher button[onclick^="openDualScoreModal"] svg { color: #fff !important; -webkit-text-fill-color: #fff !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
