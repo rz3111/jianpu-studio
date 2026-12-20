@@ -589,6 +589,102 @@
     main span.border-amber-500 { border-color: #f59e0b !important; background: rgba(245,158,11,.18) !important; }
     main span.border-rose-500 { border-color: #f43f5e !important; background: rgba(244,63,94,.18) !important; }
     main span.border-indigo-600 { border-color: #5b5bd6 !important; background: rgba(91,91,214,.2) !important; }
+
+    /* ================= v2.5 Apple Liquid Glass =================
+       要点：玻璃本身几乎透明（低模糊 + 高饱和），靠边缘镜面高光与折射体现材质；背景是柔和“壁纸”，让玻璃有东西可折射 */
+    :root { --lg-tint: rgba(255,255,255,.22); --lg-tint-2: rgba(255,255,255,.10); --lg-blue: #0a84ff; }
+    body { background: #dfe6f1 !important; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter", "Noto Sans SC", sans-serif !important; }
+    .art-bg { background:
+        radial-gradient(900px 700px at 12% 18%, rgba(147,197,253,.75), transparent 62%),
+        radial-gradient(800px 650px at 88% 12%, rgba(196,181,253,.65), transparent 60%),
+        radial-gradient(900px 700px at 78% 92%, rgba(253,186,186,.55), transparent 62%),
+        radial-gradient(800px 600px at 18% 95%, rgba(153,246,228,.50), transparent 60%),
+        linear-gradient(160deg, #e9eef7, #ece8f6 55%, #f3ece9) !important; }
+    .glow-orb { display: block !important; opacity: .55 !important; filter: blur(90px) !important; mix-blend-mode: normal !important; }
+    .orb-1 { background: #9cc3ff !important; } .orb-2 { background: #d7c4ff !important; } .orb-3 { display: block !important; background: #ffd0c2 !important; opacity: .45 !important; }
+    .orb-4, .aurora, .art-bg::after { display: none !important; }
+
+    /* 玻璃：清透 + 边缘高光（左上亮、右下次亮）+ 内部柔光 + 漂浮阴影，无描边 */
+    .art-glass, .lg-glass, main details.art-glass {
+      background: linear-gradient(145deg, rgba(255,255,255,.42), rgba(255,255,255,.16) 60%, rgba(255,255,255,.26)) !important;
+      backdrop-filter: blur(14px) saturate(190%) brightness(1.05) !important; -webkit-backdrop-filter: blur(14px) saturate(190%) brightness(1.05) !important;
+      border: 0 !important; border-radius: 22px !important;
+      box-shadow:
+        inset 1.5px 1.5px 0.5px -0.5px rgba(255,255,255,.95),
+        inset -1px -1px 0.5px -0.5px rgba(255,255,255,.55),
+        inset 0 0 0 0.5px rgba(255,255,255,.35),
+        inset 0 14px 24px -18px rgba(255,255,255,.75),
+        inset 0 -10px 22px -18px rgba(255,255,255,.35),
+        0 12px 36px -14px rgba(31,41,82,.22),
+        0 2px 6px -2px rgba(31,41,82,.08) !important;
+    }
+    .art-glass:hover { box-shadow:
+        inset 1.5px 1.5px 0.5px -0.5px rgba(255,255,255,1), inset -1px -1px 0.5px -0.5px rgba(255,255,255,.65), inset 0 0 0 0.5px rgba(255,255,255,.4),
+        inset 0 14px 24px -18px rgba(255,255,255,.85), inset 0 -10px 22px -18px rgba(255,255,255,.4),
+        0 18px 44px -16px rgba(31,41,82,.28), 0 2px 6px -2px rgba(31,41,82,.1) !important; }
+    /* 光线随指针移动（镜面反射） */
+    .fx-card::after { display: block !important; opacity: 0; background: radial-gradient(280px circle at var(--mx,50%) var(--my,0%), rgba(255,255,255,.38), transparent 60%) !important; mix-blend-mode: soft-light !important; }
+    .fx-card:hover::after { opacity: 1; }
+    header.art-nav { background: rgba(255,255,255,.18) !important; backdrop-filter: blur(16px) saturate(190%) !important; -webkit-backdrop-filter: blur(16px) saturate(190%) !important; border: 0 !important;
+      box-shadow: inset 0 -0.5px 0 rgba(255,255,255,.6), 0 6px 24px -16px rgba(31,41,82,.25) !important; }
+    .art-parchment { background: rgba(255,255,255,.72) !important; backdrop-filter: blur(24px) saturate(160%) !important; border-radius: 16px !important;
+      box-shadow: inset 1px 1px 0 rgba(255,255,255,.95), inset 0 0 0 0.5px rgba(255,255,255,.5), 0 8px 24px -14px rgba(31,41,82,.2) !important; }
+
+    /* 卡片内控件：透明玻璃胶囊 */
+    main .art-glass [class*="bg-white/"], main .art-glass .bg-white, main [class*="bg-indigo-50"], main [class*="bg-violet-50"], main [class*="bg-emerald-50"], main [class*="bg-amber-50"],
+    main div[class*="bg-gradient"], main [class*="bg-slate-50"], main [class*="bg-slate-100"], main details {
+      background: rgba(255,255,255,.28) !important; border: 0 !important; border-radius: 14px !important;
+      box-shadow: inset 1px 1px 0 rgba(255,255,255,.8), inset -0.5px -0.5px 0 rgba(255,255,255,.4), inset 0 0 0 0.5px rgba(255,255,255,.3) !important; }
+    main [class*="border-dashed"] { border: 1.5px dashed rgba(255,255,255,.85) !important; }
+    main select, main input[type=text], main input[type=password], main textarea {
+      background: rgba(255,255,255,.4) !important; border: 0 !important; border-radius: 12px !important;
+      box-shadow: inset 0.5px 1px 1px rgba(31,41,82,.12), inset 0 -1px 0 rgba(255,255,255,.7), inset 0 0 0 0.5px rgba(255,255,255,.5) !important; }
+    main select:focus, main input:focus, main textarea:focus { box-shadow: inset 0.5px 1px 1px rgba(31,41,82,.12), 0 0 0 3px rgba(10,132,255,.28) !important; }
+    #scoreTitleInput { box-shadow: none !important; background: transparent !important; }
+
+    /* 按钮：主按钮为蓝色玻璃，次按钮为清透玻璃 */
+    .art-glow-btn, .play-glow-btn, main button[class*="bg-gradient"], main button[class*="bg-indigo-6"], main button[class*="bg-violet-6"], main button[class*="bg-emerald-6"], #centerViewSwitcher button[onclick^="openDualScoreModal"] {
+      background: linear-gradient(180deg, rgba(56,152,255,.95), rgba(10,122,255,.92)) !important; color: #fff !important; border: 0 !important; border-radius: 9999px !important;
+      box-shadow: inset 1px 1.5px 0.5px -0.5px rgba(255,255,255,.75), inset -0.5px -1px 0.5px -0.5px rgba(255,255,255,.35), inset 0 8px 14px -10px rgba(255,255,255,.6), 0 6px 18px -6px rgba(10,132,255,.55) !important; }
+    .art-glow-btn:hover, .play-glow-btn:hover, main button[class*="bg-gradient"]:hover { filter: brightness(1.06); transform: translateY(-1px) scale(1.01); }
+    main button.sample-pill, main button.bg-white, main button[class~="bg-white/90"], main button[class~="bg-white/95"], main button[class~="bg-slate-100"],
+    main button[class~="bg-emerald-50"], main button[class~="bg-indigo-50"], main button[class~="bg-rose-50"], main button[class~="bg-amber-50"], main button[class~="bg-violet-50"] {
+      background: rgba(255,255,255,.34) !important; color: #1d1d1f !important; border: 0 !important; border-radius: 9999px !important;
+      box-shadow: inset 1px 1px 0.5px -0.5px rgba(255,255,255,.95), inset -0.5px -0.5px 0.5px -0.5px rgba(255,255,255,.5), inset 0 0 0 0.5px rgba(255,255,255,.35), 0 3px 10px -4px rgba(31,41,82,.18) !important; }
+    main button.sample-pill:hover, main button.bg-white:hover, main button[class~="bg-emerald-50"]:hover, main button[class~="bg-indigo-50"]:hover { background: rgba(255,255,255,.55) !important; transform: translateY(-1px); }
+    #playbackExportDock button:not(.play-glow-btn) { border-radius: 9999px !important; }
+    #playbackExportDock button:not(.play-glow-btn):hover { background: rgba(255,255,255,.45) !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,.9) !important; }
+    #btnRecordMic { border-radius: 9999px !important; background: linear-gradient(180deg, #ff5a52, #ff3b30) !important; box-shadow: inset 1px 1.5px 0.5px -0.5px rgba(255,255,255,.7), 0 6px 18px -6px rgba(255,59,48,.6) !important; }
+    header a[href*="github.com"] { background: rgba(255,255,255,.35) !important; border: 0 !important; border-radius: 9999px !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,.9), inset 0 0 0 .5px rgba(255,255,255,.4), 0 3px 10px -4px rgba(31,41,82,.2) !important; }
+    header .bg-gradient-to-tr { background: linear-gradient(180deg, rgba(56,152,255,.95), rgba(10,122,255,.92)) !important; border-radius: 12px !important; box-shadow: inset 1px 1.5px 0.5px -0.5px rgba(255,255,255,.75), 0 6px 14px -6px rgba(10,132,255,.55) !important; }
+    header span[class*="from-indigo-50"] { background: rgba(255,255,255,.35) !important; box-shadow: inset 0.5px 0.5px 0 rgba(255,255,255,.9) !important; }
+
+    /* 分段控制器：玻璃轨道 + 透镜滑块 */
+    #tabBarGlass, #centerViewSwitcher { background: rgba(255,255,255,.22) !important; border: 0 !important; border-radius: 9999px !important; padding: 4px !important;
+      backdrop-filter: blur(14px) saturate(190%) !important; -webkit-backdrop-filter: blur(14px) saturate(190%) !important;
+      box-shadow: inset 1.5px 1.5px 0.5px -0.5px rgba(255,255,255,.95), inset -1px -1px 0.5px -0.5px rgba(255,255,255,.5), inset 0 0 0 0.5px rgba(255,255,255,.3), 0 8px 24px -12px rgba(31,41,82,.22) !important; }
+    #tabAudio, #tabImage, #tabXml, #tabAiCreate, #centerViewSwitcher button { border-radius: 9999px !important; color: #3a3a3c !important; }
+    #tabAudio[class*="bg-gradient"], #tabImage[class*="bg-gradient"], #tabXml[class*="bg-gradient"], #tabAiCreate[class*="bg-gradient"], #centerViewSwitcher button[class~="bg-indigo-600"] {
+      background: rgba(255,255,255,.62) !important; color: #000 !important;
+      box-shadow: inset 1px 1px 0.5px -0.5px #fff, inset -0.5px -0.5px 0.5px -0.5px rgba(255,255,255,.7), 0 2px 8px -2px rgba(31,41,82,.22), 0 0 0 .5px rgba(255,255,255,.6) !important; }
+    .lg-refract { backdrop-filter: url(#lgRefract) blur(10px) saturate(200%) brightness(1.05) !important; }
+
+    /* 滑块：iOS 风格 */
+    input[type=range] { height: 6px !important; background: linear-gradient(var(--lg-blue), var(--lg-blue)) 0/var(--fill,50%) 100% no-repeat, rgba(255,255,255,.45) !important; box-shadow: inset 0 0.5px 1px rgba(31,41,82,.18); }
+    input[type=range]::-webkit-slider-thumb { width: 24px !important; height: 24px !important; background: rgba(255,255,255,.9) !important; box-shadow: inset 1px 1px 0 #fff, 0 0 0 .5px rgba(31,41,82,.08), 0 3px 8px rgba(31,41,82,.22) !important; }
+
+    /* 强调色改为系统蓝 */
+    #bpmValueLabel, #detectedKeyHint, .engine-pct, a[href*="aistudio"], main .font-mono-score[class*="text-indigo"] { color: var(--lg-blue) !important; -webkit-text-fill-color: var(--lg-blue) !important; }
+    #detectedKeyHint { background: rgba(10,132,255,.10) !important; box-shadow: none !important; border-radius: 9999px !important; }
+    .engine-progress span { background: var(--lg-blue) !important; }
+    .orb-spin { background: conic-gradient(from 0deg, #0a84ff, #64d2ff, #bf5af2, #ff6482, #0a84ff) !important; }
+    main .text-slate-400, main label, main .text-slate-500, main .text-slate-600 { color: rgba(29,29,31,.55) !important; }
+    main .text-slate-800, main .text-slate-900, main .text-slate-700, main h2, main h3 { color: #1d1d1f !important; }
+    main span.border-emerald-500, main span.border-amber-500, main span.border-rose-500, main span.border-indigo-600 { border: 2px solid !important; border-radius: 3px !important; box-shadow: none !important; }
+    main span.border-emerald-500 { border-color: #10b981 !important; background: rgba(16,185,129,.18) !important; }
+    main span.border-amber-500 { border-color: #f59e0b !important; background: rgba(245,158,11,.18) !important; }
+    main span.border-rose-500 { border-color: #f43f5e !important; background: rgba(244,63,94,.18) !important; }
+    main span.border-indigo-600 { border-color: #0a84ff !important; background: rgba(10,132,255,.2) !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
@@ -9377,7 +9473,7 @@
       });
       const chromium = !!window.chrome && /Chrome|Chromium|Edg\//.test(navigator.userAgent) && !/Firefox/.test(navigator.userAgent);
       if (chromium && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.querySelectorAll('#tabBarGlass').forEach(el => el.classList.add('lg-refract'));
+        document.querySelectorAll('#tabBarGlass, #centerViewSwitcher').forEach(el => el.classList.add('lg-refract'));
       }
       // 原有 runAudioTranscription 结束时会把文字设回“就绪”，这里交给 idle 处理
     }
