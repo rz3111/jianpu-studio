@@ -5592,6 +5592,9 @@
           if (c.w <= s * 0.7 && c.h <= s * 0.7) continue; // 点 / 噪点
           if (timeSigEnd && c.x1 <= timeSigEnd + 1) continue; // 拍号的其余碎块
           if (c.x0 - lastX > s * 2.2) break;
+          // v8：谱表上方的和弦指法格 / 文字等完全位于五线之外的组件不是调号记号 (调号记号中心总在第 1 线上方 1.2 个线距以内)
+          if (c.cy < st.lines[0] - s * 1.2) continue;
+          if (c.cy > st.lines[4] + s * 0.3 && !timeSig) break; // 五线下方：正文音符的临时记号
           // v6：拍号 (上下两个数字 / C / ¢) 先于升降号判断——数字 4 的竖笔常被误判成 ♯
           if (!timeSig) {
             const ts = omrDetectTimeSig(binary, nb, w, st, headerComps, c, s);
@@ -5760,8 +5763,38 @@
           const ox0 = Math.round(cx - Math.max(hw / 2 + 1, s * 0.6)), ox1 = Math.round(cx + Math.max(hw / 2 + 1, s * 0.6));
           const oy0 = Math.round(cy - Math.max(hh / 2 + 1, s * 0.42)), oy1 = Math.round(cy + Math.max(hh / 2 + 1, s * 0.42));
           if (heads.some(hd => Math.abs(hd.cx - cx) < s * 0.7 && Math.abs(hd.cy - cy) < s * 0.6)) continue;
-          heads.push({ x0: ox0, x1: ox1, y0: oy0, y1: oy1, cx, cy, fill: 0, hollow: true });
+          // v8：内腔左右边缘若贴着一根长竖笔 (去线图中 ≥2.2 线距)，多半是八分符尾弯钩与符干、谱线围成的白洞
+          let vrun = 0;
+          for (let x = Math.max(0, hl.x0 - 3); x <= Math.min(w - 1, hl.x1 + 3); x++) {
+            if (x > hl.x0 + 1 && x < hl.x1 - 1) continue;
+            let ya = cyH, yb = cyH;
+            while (ya > 0 && !nb[ya * w + x] && ya > cyH - s) ya--;
+            if (!nb[ya * w + x]) continue;
+            yb = ya;
+            while (ya > 0 && nb[(ya - 1) * w + x]) ya--;
+            while (yb < h - 1 && nb[(yb + 1) * w + x]) yb++;
+            vrun = Math.max(vrun, yb - ya + 1);
+          }
+          heads.push({ x0: ox0, x1: ox1, y0: oy0, y1: oy1, cx, cy, fill: 0, hollow: true, vrun });
         }
+
+        // —— v8：吉他/尤克里里和弦指法格 (谱表上方的小方格：≥3 根竖弦 + ≥3 根横品)：格内的“符头/加线”全部忽略 ——
+        const chordGrids = [];
+        for (const c of comps) {
+          if (c.y1 > st.lines[0] - s * 0.3 || c.w < s * 1.1 || c.w > s * 4.5 || c.h < s * 1.1 || c.h > s * 4.5) continue;
+          const vs = omrVerticalStrokes(nb, w, c, 0.6);
+          if (vs.length < 3) continue;
+          let rows = 0, inRow = false;
+          for (let y = c.y0; y <= c.y1; y++) {
+            let ink = 0;
+            for (let x = c.x0; x <= c.x1; x++) if (nb[y * w + x]) ink++;
+            const full = ink >= c.w * 0.75;
+            if (full && !inRow) rows++;
+            inRow = full;
+          }
+          if (rows >= 3) chordGrids.push({ x0: c.x0 - s * 0.3, x1: c.x1 + s * 0.3, y0: c.y0 - s * 0.6, y1: c.y1 + s * 0.3 });
+        }
+        st._chordGrids = chordGrids;
 
         // —— 逐个符头：符干 / 加线验证 / 音高 / 时值 ——
         const stemInfo = (hd) => {
@@ -5885,6 +5918,7 @@
 
         const sysNotes = [];
         for (const hd of heads) {
+          if (chordGrids.some(g => hd.cx >= g.x0 && hd.cx <= g.x1 && hd.cy >= g.y0 && hd.cy <= g.y1)) continue;
           const stepF = stepOf(hd.cx, hd.cy);
           const step = Math.round(stepF);
           const stem = stemInfo(hd);
@@ -5930,6 +5964,7 @@
               Math.abs(stem.end - o.cy) <= s * 0.9)) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'flaghole' }); continue; }
           if (!hasStem && !hd.hollow) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'nostem' + Math.round(stem.len) }); continue; } // 实心符头必有符干 (排除文字/力度记号/连线团块)
           if (hd.hollow && !hasStem && (step < -4 || step > 12)) continue;
+          if (hd.hollow && !hasStem && hd.vrun >= s * 2.2) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'flaghole2' }); continue; }
           if (!ledgerOk(hd, step)) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'ledger' }); continue; }
           if (step < -8 || step > 16) continue;
           let duration = hd.hollow ? (hasStem ? 2 : 4) : 1;
@@ -6001,19 +6036,30 @@
               const mStem = m.stem && m.stem.len >= s * 2;
               if (hasStem && mStem) return Math.abs(m.stem.x - n.stem.x) <= Math.max(2, s * 0.3) && m.stem.dir === n.stem.dir &&
                 Math.abs(m.hd.cx - n.hd.cx) <= s * 1.6;
-              return !hasStem && !mStem && Math.abs(m.hd.cx - n.hd.cx) <= s * 0.6;
+              if (!hasStem && !mStem) return Math.abs(m.hd.cx - n.hd.cx) <= s * 0.6;
+              // v8：多声部 (上声部符干朝上、下声部朝下) 同一时刻的符头竖直对齐 → 旋律只取最高音
+              return Math.abs(m.hd.cx - n.hd.cx) <= s * 0.45 && Math.abs(m.hd.cy - n.hd.cy) >= s * 0.4;
             }));
             if (g) g.push(n); else groups.push([n]);
           }
           for (const g of groups) {
             if (g.length < 2) continue;
             g.sort((a, b) => a.hd.cy - b.hd.cy);
-            // 时值取组内众数 (远离符杠的符头偶尔漏数一根符杠)
+            // 时值取组内众数 (远离符杠的符头偶尔漏数一根符杠)；多声部组 (符干方向/位置不一) 各自保留时值，旋律取最高音的时值
+            const sk = (m) => (m.stem && m.stem.len >= s * 2) ? Math.round(m.stem.x / Math.max(2, s * 0.3)) * 2 + (m.stem.dir > 0 ? 1 : 0) : 'n';
+            const multiVoice = new Set(g.map(sk)).size > 1;
             const cnt = {};
             g.forEach(m => { cnt[m.duration] = (cnt[m.duration] || 0) + 1; });
             let dur = g[0].duration, bc = 0;
             Object.keys(cnt).forEach(k => { if (cnt[k] > bc) { bc = cnt[k]; dur = +k; } });
-            g.forEach((m, k) => { m.duration = dur; if (k > 0) m.chordSecondary = true; m.chordSize = g.length; });
+            if (multiVoice) {
+              // 与最高音同一符干的符头统一成它们的众数时值，其余声部不改
+              const top = g[0], tk = sk(top), same = g.filter(m => sk(m) === tk);
+              const c2 = {}; same.forEach(m => { c2[m.duration] = (c2[m.duration] || 0) + 1; });
+              let d2 = top.duration, b2 = 0; Object.keys(c2).forEach(k => { if (c2[k] > b2) { b2 = c2[k]; d2 = +k; } });
+              same.forEach(m => { m.duration = d2; });
+            }
+            g.forEach((m, k) => { if (!multiVoice) m.duration = dur; if (k > 0) m.chordSecondary = true; m.chordSize = g.length; });
             // 旋律音的 x 统一到和弦位置，保持排序稳定
             const cxMean = g.reduce((a, m) => a + m.hd.cx, 0) / g.length;
             g.forEach(m => { m.chordX = cxMean; });
