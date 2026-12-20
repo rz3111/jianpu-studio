@@ -5862,6 +5862,27 @@
               if (md[1] - md[0] + 1 <= Math.max(3, s * 0.45)) { best.xl = md[0]; best.xr = md[1]; }
               else { best.xl = best.x; best.xr = best.x; }
             } else { best.xl = best.x; best.xr = best.x; }
+            // v8：印刷较淡/略斜的符干中段可能断开 (>maxGap)：沿符干列 (±1) 继续走，允许一次 ≤0.45 线距的空白，之后须再有 ≥0.6 线距的竖线才接上
+            if (best.len >= s * 1.6 && best.len < s * 2.8) { // 正常符干 ≈3.5 线距；明显偏短才尝试接续
+              const colInk = (y, x) => y >= 0 && y < h && (soft[y * w + x] || (x > 0 && soft[y * w + x - 1]) || (x < w - 1 && soft[y * w + x + 1]));
+              let y = best.end + best.dir, gap = 0, bigGap = false, lastInk = best.end, runAfter = 0, wide = 0;
+              while (y >= 0 && y < h && Math.abs(y - best.end) < s * 4) {
+                if (colInk(y, best.x)) {
+                  if (gap > maxGap) { bigGap = true; runAfter = 0; wide = 0; }
+                  gap = 0; lastInk = y;
+                  if (bigGap) {
+                    runAfter++;
+                    let l = best.x, r = best.x;
+                    while (l > 0 && soft[y * w + l - 1] && best.x - l < s) l--;
+                    while (r < w - 1 && soft[y * w + r + 1] && r - best.x < s) r++;
+                    if (r - l + 1 > Math.max(4, s * 0.45)) wide++;
+                  }
+                }
+                else if (++gap > (bigGap ? maxGap : Math.round(s * 0.45))) break;
+                y += best.dir;
+              }
+              if (bigGap && runAfter >= s * 0.6 && wide <= runAfter * 0.3) { best.end = lastInk; best.len = Math.abs(lastInk - hd.cy); best.bridged = true; }
+            }
           }
           return best;
         };
@@ -6315,6 +6336,14 @@
               const d = g[0].duration;
               if (g.some(n => n.tuplet || Math.abs(n.duration - d) > 1e-6)) continue;
               if (Math.abs(d - over) > 0.02 || d > 1) continue;
+              // v8：三连音几乎总是连杠 (或带数字)；各自带符尾的音 (声乐谱逐字分写) 不推断为三连音
+              const beamed = (a, b) => {
+                if (!a.stem || !b.stem || a.stem.len < st.spacing * 2 || b.stem.len < st.spacing * 2 || a.stem.dir !== b.stem.dir) return false;
+                const xm = Math.round((a.stem.x + b.stem.x) / 2), ym = Math.round((a.stem.end + b.stem.end) / 2), r = Math.round(st.spacing * 0.8);
+                for (let y = ym - r; y <= ym + r; y++) for (let x = xm - 1; x <= xm + 1; x++) if (y >= 0 && y < h && x >= 0 && x < w && nb[y * w + x]) return true;
+                return false;
+              };
+              if (g.some(n => n.fromFlag || n.isRest) || !beamed(g[0], g[1]) || !beamed(g[1], g[2])) continue;
               // 不能是更长的同时值音列的一部分 (例如 4 个八分音符)
               const prev = m[i - 1], next = m[i + 3];
               if ((prev && !prev.isRest && Math.abs(prev.duration - d) < 1e-6 && !prev.tuplet) && (next && !next.isRest && Math.abs(next.duration - d) < 1e-6)) continue;
