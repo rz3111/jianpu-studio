@@ -260,6 +260,68 @@
       stroke-width: 1.5px !important;
       filter: drop-shadow(0 2px 8px rgba(139, 92, 246, 0.35));
     }
+
+    /* ============ v2.3 质感与动效层 ============ */
+    :root { --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); }
+    body { letter-spacing: 0.005em; }
+    /* 细颗粒噪点，增加纸感 */
+    .art-bg::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .35; mix-blend-mode: soft-light;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    /* 卡片：渐变描边 + 悬停微浮 + 指针跟随光斑 */
+    .fx-card { isolation: isolate; }
+    .fx-card::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 0;
+      background: linear-gradient(160deg, rgba(255,255,255,.95), rgba(165,180,252,.35) 40%, rgba(244,114,182,.18) 75%, rgba(255,255,255,.6));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+    .fx-card::after {
+      content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0; opacity: 0;
+      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(129,140,248,.10), transparent 45%);
+      transition: opacity .4s var(--ease-out);
+    }
+    .fx-card:hover::after { opacity: 1; }
+    .fx-card > :not(.absolute):not(.fixed):not(.sticky) { position: relative; z-index: 1; }
+    .fx-card.fx-lift:hover { transform: translateY(-2px); }
+    /* 按钮：统一过渡与按压回弹 */
+    button, select, input[type=range], summary, .sample-pill { transition: background-color .25s var(--ease-out), color .25s var(--ease-out), border-color .25s var(--ease-out), box-shadow .3s var(--ease-out), transform .25s var(--ease-out); }
+    button:active:not(:disabled) { transform: scale(.965); transition-duration: .08s; }
+    select:focus, input:focus, textarea:focus { box-shadow: 0 0 0 4px rgba(99,102,241,.14); }
+    textarea, input[type=text], input[type=password] { transition: box-shadow .3s var(--ease-out), border-color .3s var(--ease-out); }
+    /* 滑块 */
+    input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 9999px; background: linear-gradient(90deg, #6366f1, #a855f7) 0/var(--fill, 50%) 100% no-repeat, #e2e8f0; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #6366f1; box-shadow: 0 2px 8px rgba(99,102,241,.35); transition: transform .2s var(--ease-spring); cursor: pointer; }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.18); }
+    input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #6366f1; box-shadow: 0 2px 8px rgba(99,102,241,.35); cursor: pointer; }
+    /* 折叠面板：展开动画 + 箭头旋转 */
+    details > summary { transition: color .2s; }
+    details > summary:hover { color: #4f46e5; }
+    details[open] > summary ~ * { animation: fxDrop .38s var(--ease-out); }
+    @keyframes fxDrop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+    /* 切换标签时面板入场 */
+    .fx-enter { animation: fxEnter .45s var(--ease-out) both; }
+    @keyframes fxEnter { from { opacity: 0; transform: translateY(10px) scale(.99); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+    .fx-pop { animation: fxPop .45s var(--ease-spring); }
+    @keyframes fxPop { 0% { transform: scale(.92); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+    /* 乐谱渲染淡入、音符悬停 */
+    #jianpuSvgContainer > svg { animation: fxFade .35s var(--ease-out); }
+    @keyframes fxFade { from { opacity: .4; } to { opacity: 1; } }
+    #jianpuSvgContainer svg g[class*="note-token-"] { cursor: pointer; transition: transform .2s var(--ease-out); transform-box: fill-box; transform-origin: center; }
+    #jianpuSvgContainer svg g[class*="note-token-"]:hover { transform: translateY(-1.5px); }
+    #jianpuSvgContainer svg g[class*="note-token-"] rect { transition: fill .18s, stroke .18s; }
+    /* 状态灯呼吸光环 */
+    .fx-dot { position: relative; }
+    .fx-dot::after { content: ''; position: absolute; inset: -3px; border-radius: 9999px; border: 2px solid rgba(16,185,129,.45); animation: fxRing 2.2s var(--ease-out) infinite; }
+    @keyframes fxRing { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+    /* 顶栏流光细线 */
+    header.art-nav::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, rgba(99,102,241,.55), rgba(236,72,153,.45), transparent); background-size: 200% 100%; animation: fxFlow 8s linear infinite; }
+    @keyframes fxFlow { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    /* 上传区悬停呼吸 */
+    #audioDropZone:hover, [id$="DropZone"]:hover { box-shadow: 0 10px 30px -12px rgba(99,102,241,.35), inset 0 0 0 1px rgba(99,102,241,.15); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
       summary::-webkit-details-marker{display:none}
   </style>
 </head>
@@ -349,7 +411,7 @@
       <!-- 右侧：无外框通透 AI 音律分析动态效果 (直接悬浮于右侧栏上方，无圆角矩形边框) -->
       <div class="col-span-12 lg:col-span-8 xl:col-span-3 flex items-center justify-between lg:justify-end space-x-3.5 px-1">
         <div class="text-left min-w-0">
-          <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span><div id="engineStatusIndicator" class="text-xs text-slate-500 truncate">AI 音律分析引擎已就绪</div></div>
+          <div class="flex items-center gap-1.5"><span class="fx-dot w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span><div id="engineStatusIndicator" class="text-xs text-slate-500 truncate">AI 音律分析引擎已就绪</div></div>
         </div>
       </div>
     </div>
@@ -359,7 +421,7 @@
       <!-- ======================================================== -->
       <!-- 左侧：输入源与视听分析 (模式切换 / 录音 / 波形水流谱 / OMR识谱) -->
       <!-- ======================================================== -->
-      <div class="col-span-12 lg:col-span-4 xl:col-span-3 flex flex-col space-y-5">
+      <div class="col-span-12 lg:col-span-4 xl:col-span-3 flex flex-col gap-5">
 
         <!-- 1. 模式选择与主输入卡片 -->
         <div class="art-glass rounded-2xl p-4 sm:p-5 animate-fadeInUp">
@@ -934,12 +996,12 @@
       <!-- ======================================================== -->
       <!-- 右侧：音频分析（波形 / 演示旋律）与简谱速查 -->
       <!-- ======================================================== -->
-      <div class="col-span-12 lg:col-span-12 xl:col-span-3 flex flex-col space-y-5">
+      <div class="col-span-12 lg:col-span-12 xl:col-span-3 flex flex-col gap-5">
 
         <!-- AI 视觉深度识谱（仅五线谱模式显示，默认收起） -->
         <details id="omrAiSidePanel" class="hidden group/ai art-glass rounded-2xl p-4 sm:p-5 animate-fadeInUp">
           <summary class="text-xs sm:text-sm font-bold text-slate-800 cursor-pointer select-none flex items-center justify-between list-none">
-            <span>🤖 AI 视觉深度识谱</span>
+            <span>调用 Gemini API</span>
             <span class="text-slate-400 group-open/ai:rotate-90 transition">›</span>
           </summary>
           <div class="space-y-2 pt-3">
@@ -1406,8 +1468,11 @@
       const selTs = document.getElementById('selectTimeSig');
       if (selTs && [...selTs.options].some(o => o.value === STATE.timeSig)) selTs.value = STATE.timeSig;
       if (render) {
+        // 按目标模式渲染空谱提示（否则从 AI 新建切走后仍显示 AI 使用说明）
+        const prevTab = STATE.currentInputTab;
+        if (tab) STATE.currentInputTab = tab;
         try { updateHeaderLabels(); } catch (e) {}
-        renderJianpuScore();
+        try { renderJianpuScore(); } finally { STATE.currentInputTab = prevTab; }
       }
     }
     // 后台任务（如长音频识别）完成时用户已切到其它模式：把结果写入该任务所属模式的工作区，不覆盖当前谱面
@@ -8902,6 +8967,63 @@
       initGeminiKeyInput();
       loadDemoAudio('twinkle');
     };
+  </script>
+
+  <script>
+  /* v2.3 质感与动效：卡片光斑、标签切换入场、滑块填充 */
+  (function () {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function initCards() {
+      document.querySelectorAll('main .art-glass').forEach(el => {
+        if (el.classList.contains('fx-card')) return;
+        if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+        el.classList.add('fx-card');
+      });
+    }
+    document.addEventListener('pointermove', e => {
+      const card = e.target.closest && e.target.closest('.fx-card');
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }, { passive: true });
+    function syncRange(el) {
+      const min = +el.min || 0, max = +el.max || 100;
+      el.style.setProperty('--fill', ((el.value - min) / (max - min) * 100) + '%');
+    }
+    function initRanges() {
+      document.querySelectorAll('input[type=range]').forEach(el => {
+        syncRange(el);
+        if (!el.__fx) { el.__fx = 1; el.addEventListener('input', () => syncRange(el)); }
+      });
+    }
+    function replay(el, cls) {
+      if (!el || reduce) return;
+      el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+    }
+    if (typeof window.switchInputTab === 'function') {
+      const orig = window.switchInputTab;
+      window.switchInputTab = function (tab) {
+        const r = orig.apply(this, arguments);
+        ['panelAudio', 'panelImage', 'panelXml', 'panelAiCreate', 'audioSidePanel', 'omrAiSidePanel'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && !el.classList.contains('hidden')) replay(el, 'fx-enter');
+        });
+        const tabEl = document.getElementById({ audio: 'tabAudio', image: 'tabImage', xml: 'tabXml', aiCreate: 'tabAiCreate' }[tab]);
+        replay(tabEl, 'fx-pop');
+        initRanges();
+        return r;
+      };
+    }
+    // BPM 被程序修改时（智能测速等）同步滑块填充
+    const bpm = document.getElementById('sliderBpm');
+    if (bpm) {
+      const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      Object.defineProperty(bpm, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); syncRange(this); }, configurable: true });
+    }
+    function init() { initCards(); initRanges(); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
   </script>
 </body>
 </html>
