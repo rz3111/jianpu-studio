@@ -479,6 +479,11 @@
     .art-glow-btn::before, .play-glow-btn::before { opacity: .3; }
     header.art-nav::after { opacity: .5; }
     .engine-widget[data-state="busy"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 10px 30px -12px rgba(124,58,237,.45) !important; }
+    /* 引擎：去掉胶囊容器背景，仅保留光球、文字与频谱 */
+    #engineWidget, #engineWidget[data-state] { background: none !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; padding-left: 0; padding-right: 0; }
+    #engineWidget .engine-sweep { display: none; }
+    #engineWidget { overflow: visible !important; }
+    #engineWidget .engine-progress { left: 52px; right: 0; bottom: 0; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
     }
@@ -9267,7 +9272,7 @@
       });
       const chromium = !!window.chrome && /Chrome|Chromium|Edg\//.test(navigator.userAgent) && !/Firefox/.test(navigator.userAgent);
       if (chromium && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.querySelectorAll('#engineWidget, #tabBarGlass').forEach(el => el.classList.add('lg-refract'));
+        document.querySelectorAll('#tabBarGlass').forEach(el => el.classList.add('lg-refract'));
       }
       // 原有 runAudioTranscription 结束时会把文字设回“就绪”，这里交给 idle 处理
     }
