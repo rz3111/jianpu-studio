@@ -4739,7 +4739,13 @@
       const bin = new Uint8Array(w * h);
       if (!unevenBg) {
         const soft = new Uint8Array(w * h);
-        const ts = Math.min(245, t + Math.round((255 - t) * 0.55));
+        // v8：宽松阈值不得高于“纸色”：灰底/泛黄扫描的纸色可能只有 170~200，原公式会把整页纸面判成墨迹 (符干一路延伸到页底)
+        const ph = new Int32Array(256); let pCnt = 0;
+        for (let i = 0; i < gray.length; i += 7) if (gray[i] > t) { ph[gray[i]]++; pCnt++; }
+        let paper = 255;
+        if (pCnt) { let acc = 0; for (let v = 0; v < 256; v++) { acc += ph[v]; if (acc >= pCnt * 0.5) { paper = v; break; } } } // 纸色 = 亮像素中位数
+        const ts0 = Math.min(245, t + Math.round((255 - t) * 0.55));
+        const ts = ts0 > paper + 12 ? Math.max(t, paper - 8) : ts0; // 只在原阈值明显高于纸色时才下调
         for (let i = 0; i < bin.length; i++) { bin[i] = gray[i] < t ? 1 : 0; soft[i] = gray[i] < ts ? 1 : 0; }
         return { binary: bin, soft, method: 'otsu', threshold: t };
       }
@@ -5973,7 +5979,15 @@
               for (let y = hd.y1 + 1; y < h && binary[y * w + xx]; y++) d2++;
               up = Math.max(up, u); dn = Math.max(dn, d2);
             }
-            if (up >= s * 0.7 && dn >= s * 0.7) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'bothway' }); continue; }
+            // v8：和弦内侧的符头 (同一符干上下都有别的符头) 符干也双向伸出：沿符干能碰到另一个符头则不是 ♯/♮
+            //     且另一侧是完整符干 (≥2 线距)、同样连着符头，或那个符头自己的符干一直穿过本符头 (排除符杠外侧的连音数字等)
+            const onStem = (o) => o !== hd && sx >= o.x0 - s * 0.45 && sx <= o.x1 + s * 0.45 && Math.abs(o.cy - hd.cy) >= s * 0.8 &&
+              Math.sign(o.cx - sx) === Math.sign(hd.cx - sx); // 非二度的和弦音都在符干同一侧
+            const passes = (o) => { const so = stemInfo(o); return so.len >= s * 2 && so.dir === (hd.cy < o.cy ? -1 : 1) && (so.end - hd.cy) * so.dir >= -s * 0.3; };
+            const upM = up >= s * 0.7 ? heads.filter(o => onStem(o) && o.cy < hd.cy && o.cy >= hd.y0 - up - s * 0.3) : [];
+            const dnM = dn >= s * 0.7 ? heads.filter(o => onStem(o) && o.cy > hd.cy && o.cy <= hd.y1 + dn + s * 0.3) : [];
+            const chordMate = (upM.length && dnM.length) || (upM.length && (dn >= s * 2 || upM.some(passes))) || (dnM.length && (up >= s * 2 || dnM.some(passes)));
+            if (up >= s * 0.7 && dn >= s * 0.7 && !chordMate) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'bothway' }); continue; }
           }
           // 空心符头的符干方向须合乎记谱规范 (上行在右、下行在左)；♭ 的圆腹是“左侧上行”，据此排除
           if (hasStem && hd.hollow && ((stem.side < 0 && stem.dir < 0) || (stem.side > 0 && stem.dir > 0))) { if (opts.debug) (st._rej = st._rej || []).push({ hd, why: 'flatbowl' }); continue; }
