@@ -1090,6 +1090,8 @@
                 <button onclick="estimateAndSetAutoBpm()" class="px-2 py-0.5 text-[11px] font-medium text-indigo-600 bg-white hover:bg-indigo-50 rounded border border-indigo-200 shadow-2xs cursor-pointer" title="根据起音间隔自动推算您的实际歌唱速度">
                   ⚡ 智能测速
                 </button>
+                <button onclick="scaleAudioTempo(0.5)" class="px-1.5 py-0.5 text-[11px] font-medium text-slate-600 bg-white hover:bg-indigo-50 rounded border border-slate-200 shadow-2xs cursor-pointer" title="速度减半 (时值翻倍)：如把 130 拍的抒情歌改按 65 拍记谱">½×</button>
+                <button onclick="scaleAudioTempo(2)" class="px-1.5 py-0.5 text-[11px] font-medium text-slate-600 bg-white hover:bg-indigo-50 rounded border border-slate-200 shadow-2xs cursor-pointer" title="速度加倍 (时值减半)">2×</button>
                 <span id="bpmValueLabel" class="font-mono-score font-bold text-indigo-600 text-sm">108 BPM</span>
               </div>
             </div>
@@ -1968,6 +1970,21 @@
       document.getElementById('headerBpmDisplay').textContent = STATE.bpm;
     }
 
+    // v8：音频识别的速度八度 (同一首歌常有 65 / 130 两种记法)：在自动估计基础上 ×½ / ×2 重新量化
+    function scaleAudioTempo(f) {
+      if (!STATE.currentAudioBuffer) { showToast('请先加载一段音频', 'warning'); return; }
+      const cur = STATE.audioTempoScale || 1;
+      const next = Math.max(0.25, Math.min(4, cur * f));
+      if (STATE.bpm * f < 30 || STATE.bpm * f > 260) { showToast('速度超出范围', 'warning'); return; }
+      if (document.getElementById('selectKey')?.value !== 'AUTO') {
+        // 手动定调时识别不重新测速：直接换算当前速度
+        const b = Math.round(STATE.bpm * f);
+        const sl = document.getElementById('sliderBpm'); if (sl) sl.value = b;
+        onBpmInput(b);
+      } else STATE.audioTempoScale = next;
+      runAudioTranscription();
+    }
+
     function setQuantGrid(grid) {
       STATE.quantGrid = grid;
       const q8 = document.getElementById('quant8');
@@ -2233,7 +2250,7 @@
      *    基准测试：node tools/audio_bench.js
      * ============================================================================
      */
-    const AE_VERSION = 'v7';
+    const AE_VERSION = 'v8';
 
     // ---------- 基础 DSP ----------
     function aeFFT(re, im) {
@@ -3155,7 +3172,15 @@
       const path = aeSongViterbi(A.peaksF, vad, P);
       if (progress && (await progress(0.9)) === false) return null;
       const onsets = aePickOnsets(A.flux, A.fps, 1.2);
-      const notes = aeSegmentMono(path, A.energy, onsets, A.timeOf, A.fps, { dipDb: opts.dipDb || 3.5 });
+      let notes = aeSegmentMono(path, A.energy, onsets, A.timeOf, A.fps, { dipDb: opts.dipDb || 3.5 });
+      // v8：音符级人声能量门限：中置人声频段平均能量不到全曲音符中位数一半的音 (多为前奏/间奏里的伴奏乐器) 去掉
+      if (notes.length >= 12) {
+        const frameOf = (tm) => Math.max(0, Math.min(A.nF - 1, Math.round((tm * sr - 1024) / A.hop)));
+        const ne = notes.map(n => { const a = frameOf(n.on), b = Math.max(a, frameOf(n.off)); let e = 0; for (let t = a; t <= b; t++) e += A.energy[t]; return e / (b - a + 1); });
+        const med = aePercentile(ne.slice(), 0.5);
+        const ratio = P.noteGate == null ? 0.5 : P.noteGate;
+        if (med > 0 && ratio > 0) notes = notes.filter((n, i) => ne[i] >= ratio * med);
+      }
       const frames = [];
       for (let t = 0; t < A.nF; t++) frames.push({ time: A.timeOf(t), midi: path[t] > 0 ? Math.round(path[t]) : -1, rawMidi: path[t] > 0 ? path[t] : -1, clarity: path[t] > 0 ? 0.9 : 0 });
       let vocalTrack = null;
@@ -3261,6 +3286,162 @@
       return { bpm: Math.round(best.bpm), exactBpm: best.bpm, phase: best.phase, coherence: best.R };
     }
 
+    // ---------- v8：混音色度 (定调用) ----------
+    // 60–1000Hz 谱峰 → 12 音级，每 0.2s 一帧、帧内归一后累加；只用于钢琴/带伴奏模式 (伴奏和弦与低音给出调性)
+    function aeMixChroma(x, sr) {
+      const N = sr > 16000 ? 8192 : 4096, hop = Math.round(sr * 0.2);
+      const c = new Float64Array(12), re = new Float32Array(N), im = new Float32Array(N), w = aeHann(N), mag = new Float32Array(N / 2);
+      const k0 = Math.max(2, Math.ceil(60 / sr * N)), k1 = Math.min(N / 2 - 2, Math.floor(1000 / sr * N));
+      const pcOf = new Int8Array(k1 + 2);
+      for (let k = k0; k <= k1; k++) pcOf[k] = ((Math.round(69 + 12 * Math.log2(k * sr / N / 440)) % 12) + 12) % 12;
+      for (let off = 0; off + N <= x.length; off += hop) {
+        for (let i = 0; i < N; i++) { re[i] = x[off + i] * w[i]; im[i] = 0; }
+        aeFFT(re, im);
+        for (let k = k0 - 1; k <= k1 + 1; k++) mag[k] = Math.hypot(re[k], im[k]);
+        const fr = new Float64Array(12); let tot = 0;
+        for (let k = k0; k <= k1; k++) {
+          if (!(mag[k] > mag[k - 1] && mag[k] >= mag[k + 1])) continue;
+          const v = Math.sqrt(mag[k]); fr[pcOf[k]] += v; tot += v;
+        }
+        if (tot > 0) for (let p = 0; p < 12; p++) c[p] += fr[p] / tot;
+      }
+      return Array.from(c);
+    }
+
+    // ---------- v8：速度八度 / 复拍子 / 拍号与强拍 ----------
+    // 低频 (底鼓/贝斯) 起音包络：去均值的半波整流对数能量差分，100 帧/秒
+    function aeLowBandOnsets(x, sr) {
+      let y = aeFilter(x, aeBiquad('lp', 150, sr));
+      y = aeFilter(y, aeBiquad('lp', 150, sr));
+      const hop = Math.round(sr / 100), n = Math.floor(y.length / hop);
+      if (n < 200) return null;
+      const e = new Float32Array(n);
+      for (let t = 0; t < n; t++) { let s = 0; for (let i = t * hop; i < (t + 1) * hop; i++) s += y[i] * y[i]; e[t] = Math.log(1e-6 + Math.sqrt(s / hop)); }
+      const o = new Float32Array(n);
+      for (let t = 2; t < n; t++) o[t] = Math.max(0, e[t] - e[t - 2]);
+      let m = 0; for (let t = 0; t < n; t++) m += o[t]; m /= n;
+      let v = 0; for (let t = 0; t < n; t++) { o[t] -= m; v += o[t] * o[t]; }
+      return v > 0 ? { o, e0: v / n } : null;
+    }
+    // 速度八度：底鼓只在每 4 拍出现两次 (流行抒情「1、3 拍底鼓」被读成双倍速时，底鼓周期 = 4 拍而 1、2 拍处无相关)
+    // → 实际速度是一半。只在鼓组特征非常明确时才减半，其余情况保持原估计 (可在界面用 ½× / 2× 手动切换)
+    function aeKickHalfTime(x, sr, bpm) {
+      const L = aeLowBandOnsets(x, sr);
+      if (!L) return false;
+      const o = L.o, b = 100 * 60 / bpm;
+      const acf = (lag) => {
+        let best = -1;
+        for (let l = Math.round(lag * 0.97); l <= Math.round(lag * 1.03); l++) {
+          let s = 0, c = 0; for (let t = 0; t + l < o.length; t++) { s += o[t] * o[t + l]; c++; }
+          if (c) best = Math.max(best, s / c);
+        }
+        return best / L.e0;
+      };
+      const a1 = acf(b), a2 = acf(2 * b), a4 = acf(4 * b);
+      return a4 > 0.4 && a2 < 0.3 * a4 && a1 < 0.3 * a4;
+    }
+    // 复拍子 (6/8)：拍内起音落在三等分点而非二等分点 → 估计的「拍」是附点四分音符
+    function aeIsCompound(notes, spb, phase) {
+      if (notes.length < 12) return false;
+      // 以拍为周期的向量强度确定拍点相位
+      let c = 0, s = 0;
+      for (const n of notes) { const a = 2 * Math.PI * (n.on - phase) / spb; c += Math.cos(a); s += Math.sin(a); }
+      const b0 = phase + Math.atan2(s, c) / (2 * Math.PI) * spb;
+      let tri = 0, dup = 0;
+      for (const n of notes) {
+        const f = ((((n.on - b0) / spb) % 1) + 1) % 1;
+        if (f < 0.1 || f > 0.9) continue;
+        if (Math.abs(f - 1 / 3) < 0.08 || Math.abs(f - 2 / 3) < 0.08) tri++;
+        else if (Math.abs(f - 0.5) < 0.08 || Math.abs(f - 0.25) < 0.06 || Math.abs(f - 0.75) < 0.06) dup++;
+      }
+      return tri >= 4 && tri >= 2.5 * dup && tri >= 0.12 * notes.length;
+    }
+    // 拍号 + 小节相位：比较 4/4 与 3/4 下「跨小节线的音」「落在弱位的长音」的代价，再用强拍重音 (长音 + 起音通量) 复核；
+    // 3/4 族再按长音落在 1.5 拍 (6/8 的第二个附点四分拍) 还是 1、2 拍区分 6/8 与 3/4。证据不足时保持 4/4。
+    function aeEstimateMeter(q, grid, tempo, flux, fps, timeOf, compound) {
+      const items = [];
+      for (const it of q) if (it.kind === 'note') items.push({ pos: it.startQ * grid, len: it.beats });
+      if (items.length < 8 || !tempo) return null;
+      const body = items.slice(0, -1); // 最后一个音的时值不可靠，不参与判断
+      // 小节起点参照：开头 1–2 个孤立的音 (其后静音 ≥1 拍、再接 ≥4 个连贯的音) 多为前奏/伴奏误检，
+      // 以其后第一个连贯乐句的首音为参照 (真正的弱起会直接连进乐句，不受影响)
+      let lead = 0;
+      for (let k = 1; k <= 2 && k + 4 < items.length; k++) {
+        const prev = items[k - 1];
+        if (items[k].pos - (prev.pos + prev.len) < 1 - 1e-6) continue;
+        let ok = true;
+        for (let j = k; j < k + 3; j++) if (items[j + 1].pos - (items[j].pos + items[j].len) > 0.5 + 1e-6) { ok = false; break; }
+        if (ok) { lead = k; break; }
+      }
+      const pos0 = items[lead].pos;
+      const md = (a, m) => ((a % m) + m) % m;
+      const isInt = (v) => Math.abs(v - Math.round(v)) < 1e-6;
+      // 代价 (事件数)：跨小节线的音 1 分；长音不在拍点上 0.5 分；4/4 中二分音符起于第 2/4 拍 0.5 分
+      const costAt = (M, p) => {
+        let c = 0;
+        for (const it of body) {
+          const ib = md(it.pos - p, M);
+          if (ib > 1e-6 && ib + it.len > M + 1e-6) c += 1;
+          if (it.len >= 1.5 - 1e-6 && !isInt(ib)) c += 0.5;
+          if (M === 4 && it.len >= 2 - 1e-6 && isInt(ib) && Math.round(ib) % 2 === 1) c += 0.5;
+        }
+        return c;
+      };
+      // 强拍重音：每个整拍上起音音符的 log 时值 + 0.5 × 起音通量 (均标准化)
+      const spb = 60 / tempo.exactBpm;
+      const nb = Math.floor(items[items.length - 1].pos) + 2;
+      const dur = new Float64Array(nb), fl = new Float64Array(nb);
+      for (const it of items) { if (isInt(it.pos)) { const k = Math.round(it.pos); if (k >= 0 && k < nb) dur[k] = Math.max(dur[k], Math.log2(1 + Math.min(4, it.len))); } }
+      const t0 = timeOf(0);
+      for (let k = 0; k < nb; k++) {
+        const c = Math.round((tempo.phase + k * spb - t0) * fps); let m = 0;
+        for (let j = c - 3; j <= c + 3; j++) if (j >= 0 && j < flux.length) m = Math.max(m, flux[j]);
+        fl[k] = m;
+      }
+      const z = (a) => { let m = 0, v = 0; for (const x of a) m += x; m /= a.length; for (const x of a) v += (x - m) * (x - m); v = Math.sqrt(v / a.length) || 1; return Array.from(a, x => (x - m) / v); };
+      const D = z(dur), F = z(fl);
+      const acc = (M) => { let best = -Infinity; for (let p = 0; p < M; p++) { let s = 0, c = 0; for (let k = p; k < nb; k += M) { s += D[k] + 0.5 * F[k]; c++; } if (c && s / c > best) best = s / c; } return best; };
+      // 小节相位：默认第一个音在强拍；其它相位须少 ≥3 个事件且不到一半，
+      // 或代价更低且强拍重音明显更强 (+0.6 标准差，4/4 不据此平移半小节) 时才采用 (弱起)
+      const accAt = (M, p) => { if (!isInt(p)) return -Infinity; let s = 0, c = 0; for (let k = md(Math.round(p), M); k < nb; k += M) { s += D[k] + 0.5 * F[k]; c++; } return c ? s / c : -Infinity; };
+      const fit = (M) => {
+        const home = md(pos0, M);
+        const c0 = costAt(M, home), a0 = accAt(M, home);
+        let best = { cost: c0, p: home, home: c0 };
+        for (let st = 0; st < M / 0.5; st++) {
+          const p = md(pos0, 0.5) + st * 0.5;
+          if (Math.abs(md(p - home, M)) < 1e-6) continue;
+          const c = costAt(M, p);
+          if ((c <= c0 - 3 && c <= 0.5 * c0) || (c <= c0 - 1 && c <= 0.8 * c0 && accAt(M, p) >= a0 + 0.6 && !(M === 4 && Math.abs(md(p - home, 4) - 2) < 1e-6))) { if (c < best.cost || best.p === home) best = { cost: c, p, home: c0 }; }
+        }
+        let min = c0; for (let st = 0; st < M / 0.5; st++) min = Math.min(min, costAt(M, md(pos0, 0.5) + st * 0.5));
+        best.min = min;
+        return best;
+      };
+      // 乐句周期：时值重音序列在 3/6 拍与 4/8 拍滞后处的自相关
+      const ac = (L) => { let s = 0, c = 0; for (let k = 0; k + L < nb; k++) { s += D[k] * D[k + L]; c++; } return c ? s / c : 0; };
+      const r3 = Math.max(ac(3), ac(6)), r4 = Math.max(ac(4), ac(8));
+      const f4 = fit(4), f3 = fit(3);
+      let timeSig = '4/4', barStart = f4.p, M = 4;
+      const costFor3 = f4.min - f3.min >= 2.5 && f3.min <= 0.5 * f4.min;
+      const phraseFor3 = f3.min <= f4.min + 0.5 && r3 > r4 + 0.25 && r3 > 0.3 && acc(3) >= acc(4) + 0.3;
+      if (compound) { timeSig = '6/8'; barStart = f3.p; M = 3; }
+      else if ((costFor3 || phraseFor3) && acc(3) >= acc(4)) {
+        M = 3; barStart = f3.p; timeSig = '3/4';
+        let l6 = 0, l3 = 0;
+        for (const it of items) {
+          if (it.len < 1 - 1e-6) continue;
+          const ib = md(it.pos - barStart, 3);
+          if (Math.abs(ib - 1.5) < 1e-6) l6++;
+          else if (Math.abs(ib - 1) < 1e-6 || Math.abs(ib - 2) < 1e-6) l3++;
+        }
+        if (l6 >= 3 && l6 > l3) timeSig = '6/8';
+      }
+      // 弱起：第一个音在小节内的位置 (拍) → 由调用方在开头补休止符
+      const pickupPos = md(items[0].pos - barStart, M);
+      return { timeSig, barBeats: M, pickup: pickupPos > 1e-6 && M - pickupPos > 1e-6 ? pickupPos : 0, dbg: `c4 ${f4.min}/${f4.home} c3 ${f3.min}/${f3.home} r3 ${r3.toFixed(2)} r4 ${r4.toFixed(2)} a3 ${acc(3).toFixed(2)} a4 ${acc(4).toFixed(2)}` };
+    }
+
     // ---------- 量化为简谱时值 (以起音间隔 IOI 为主，显著静音生成休止符) ----------
     const AE_STD_BEATS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
     function aeQuantize(notes, bpm, phase, grid, legato) {
@@ -3308,6 +3489,7 @@
         const det = aeDetectSourceMode(x, sr);
         mode = det.mode; polyStat = det.polyStat;
       }
+      opts = Object.assign({}, opts, { mix: { data: x, sr } }); // v8：原始混音 (降采样)，供速度八度判断
       const sens = opts.onsetSens || 'medium';
       const dipDb = sens === 'high' ? 2.5 : (sens === 'low' ? 5.5 : 3.5);
       if (mode === 'song_accompaniment' && opts.separatedVocals) {
@@ -3320,6 +3502,12 @@
         const res = await aeTranscribeMono(v, sv.sr, { minHz: 62, dipDb: Math.max(dipDb, 8) }, progress);
         if (!res) return null;
         res.notes = aeGateBySeparatedVocal(res.notes, v, sv.sr);
+        // v8：音符级能量门限：分离人声里均方根能量不到音符中位数 0.35 倍的弱音 (残留伴奏/混响尾巴/观众声) 去掉
+        if (res.notes.length >= 12) {
+          const ne = res.notes.map(n => { const a = Math.max(0, Math.floor(n.on * sv.sr)), b = Math.min(v.length, Math.max(a + 1, Math.floor(n.off * sv.sr))); let e = 0; for (let i = a; i < b; i++) e += v[i] * v[i]; return Math.sqrt(e / (b - a)); });
+          const med = aePercentile(ne.slice(), 0.5);
+          if (med > 0) res.notes = res.notes.filter((n, i) => ne[i] >= 0.35 * med);
+        }
         const out = aeFinishTranscription(res, opts, mode, polyStat, v, sv.sr);
         out.separated = true;
         return out;
@@ -3352,6 +3540,27 @@
       const notes = res.notes;
       let tempo = null;
       if (opts.autoTempo) tempo = aeEstimateTempo(notes, res.flux, res.fps, res.timeOf);
+      let compound = false, tempoNote = null;
+      if (tempo) {
+        // v8：复拍子 → 估计的拍是附点四分音符，换算为四分音符速度 (♩ = 1.5 × 附点四分)，八分音符 = 0.5 拍
+        if (aeIsCompound(notes, 60 / tempo.exactBpm, tempo.phase)) {
+          compound = true;
+          tempo = Object.assign({}, tempo, { exactBpm: tempo.exactBpm * 1.5, bpm: Math.round(tempo.exactBpm * 1.5) });
+        } else if (opts.mix && tempo.exactBpm >= 100 && aeKickHalfTime(opts.mix.data, opts.mix.sr, tempo.exactBpm)) {
+          tempoNote = 'half';
+          tempo = Object.assign({}, tempo, { exactBpm: tempo.exactBpm / 2, bpm: Math.round(tempo.exactBpm / 2) });
+        }
+        // 用户在界面上点了 ½× / 2×：在自动估计的基础上换算速度八度
+        const sc = opts.tempoScale || 1;
+        if (sc !== 1 && tempo.exactBpm * sc >= 30 && tempo.exactBpm * sc <= 260) tempo = Object.assign({}, tempo, { exactBpm: tempo.exactBpm * sc, bpm: Math.round(tempo.exactBpm * sc) });
+        if (compound || tempoNote || sc !== 1) {
+          // 新网格 (八分音符 = 半拍) 的相位重新按起音向量强度求
+          const P = 60 / tempo.exactBpm * 0.5;
+          let c = 0, s2 = 0;
+          for (const n of notes) { const a = 2 * Math.PI * n.on / P; c += Math.cos(a); s2 += Math.sin(a); }
+          tempo.phase = Math.atan2(s2, c) / (2 * Math.PI) * P;
+        }
+      }
       const bpm = tempo ? tempo.bpm : (opts.bpm || 108);
       const exactBpm = tempo ? tempo.exactBpm : bpm;
       let phase = tempo ? tempo.phase : 0;
@@ -3368,7 +3577,9 @@
         phase = notes[0].on;
       }
       const q = aeQuantize(notes, exactBpm, phase, grid, res.legato);
-      return { notes, quantized: q, bpm, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples, monoSampleRate: sr, version: AE_VERSION };
+      const meter = tempo ? aeEstimateMeter(q, grid, Object.assign({}, tempo, { phase }), res.flux, res.fps, res.timeOf, compound) : null;
+      const chroma = mode !== 'vocal' && opts.mix ? aeMixChroma(opts.mix.data, opts.mix.sr) : null;
+      return { notes, quantized: q, bpm, meter, tempoNote, chroma, frames: res.frames, onsets: res.onsetFrames.map(f => res.timeOf(f)), grid, mode, polyStat, tempo, polyNotes: res.polyNotes, monoSamples, monoSampleRate: sr, version: AE_VERSION };
     }
 
     function detectPitchYINCandidates(buffer, sampleRate, energy = 0.1) {
@@ -3865,6 +4076,7 @@
       const audioBuffer = STATE.currentAudioBuffer;
       if (!audioBuffer) return;
       const runId = ++STATE.analysisRunId;
+      if (autoTempo) STATE.audioTempoScale = 1; // 新文件：速度八度回到自动估计
       // 新的一次识别：作废上一次尚未结束的 AI 人声分离 (它会在下一个分块边界退出)
       aeMlCancelActive('superseded');
 
@@ -3922,7 +4134,8 @@
         autoTempo: autoTempo || keyIsAuto,
         autoGrid: autoTempo,
         bpm: STATE.bpm,
-        quantGrid: STATE.quantGrid
+        quantGrid: STATE.quantGrid,
+        tempoScale: autoTempo ? 1 : (STATE.audioTempoScale || 1)
       }, progress);
       if (!result || runId !== STATE.analysisRunId) return;
       if (statusEl) statusEl.textContent = 'AI 音律分析引擎已就绪';
@@ -3950,6 +4163,15 @@
         if (sliderBpm) sliderBpm.value = result.bpm;
         onBpmInput(result.bpm);
       }
+
+      // v8：新文件自动识别拍号 (4/4、3/4、6/8) 与弱起；之后用户手动改的拍号保持不变
+      if (autoTempo && result.meter && result.meter.timeSig) {
+        STATE.timeSig = result.meter.timeSig;
+        const selTs = document.getElementById('selectTimeSig');
+        if (selTs) selTs.value = result.meter.timeSig;
+        STATE.audioMeter = result.meter;
+      }
+      const meterNow = STATE.audioMeter && STATE.audioMeter.timeSig === STATE.timeSig && result.meter && result.meter.timeSig === STATE.timeSig ? result.meter : null;
 
       const quantizedNotes = [];
       const activeScaleMode = keyIsAuto ? 'chromatic' : STATE.scaleMode;
@@ -3991,6 +4213,15 @@
       while (quantizedNotes.length > 0 && quantizedNotes[quantizedNotes.length - 1].isRest) {
         quantizedNotes.pop();
       }
+      // 弱起：第一个音不在强拍上时，用休止符补足第一小节，使小节线落在识别出的强拍上
+      if (meterNow && meterNow.pickup > 0 && quantizedNotes.length) {
+        const first = quantizedNotes[0];
+        quantizedNotes.unshift({
+          midi: 0, duration: meterNow.pickup, isRest: true, confidence: 0.9, pickupRest: true,
+          startTime: Math.max(0, first.startTime - meterNow.pickup * secPerBeat), endTime: first.startTime,
+          pitchConfidence: 1.0, onsetConfidence: 1.0
+        });
+      }
 
       if (quantizedNotes.length === 0) {
         endForeignTabWorkspace(foreignWs);
@@ -4010,7 +4241,7 @@
       drawPitchContourCanvas();
 
       if (keyIsAuto) {
-        STATE.key = detectBestKey(STATE.notes);
+        STATE.key = detectBestKey(STATE.notes, { chroma: result.chroma, endsHome: 0.08 });
         // AUTO 定调完成后，按用户选择的调式对音符执行二次校准吸附，消除跑调临时升降号
         if (STATE.scaleMode !== 'chromatic') {
           STATE.notes.forEach(n => {
@@ -4025,7 +4256,7 @@
       renderJianpuScore();
       syncRawTextFromNotes();
       const modeLabel = result.mode === 'instrument' ? '多声部/乐器主旋律' : (result.mode === 'song_accompaniment' ? (result.separated ? '带伴奏人声 · AI 人声分离' : '带伴奏人声') : '单声部人声/哼唱');
-      const doneMsg = `全曲识别完成！共解析 ${STATE.notes.length} 个音符 (${totalDurationSec}s，${sourceMode === 'auto' ? '自动识别为' : ''}${modeLabel}，调性: 1=${STATE.key}，${STATE.bpm} BPM)`;
+      const doneMsg = `全曲识别完成！共解析 ${STATE.notes.filter(n => !n.isRest).length} 个音符 (${totalDurationSec}s，${sourceMode === 'auto' ? '自动识别为' : ''}${modeLabel}，调性: 1=${STATE.key}，${STATE.timeSig}，${STATE.bpm} BPM)`;
       endForeignTabWorkspace(foreignWs);
       showToast(foreignWs ? doneMsg + '，结果已存入「音频」模式，切回即可查看' : doneMsg, 'success');
       // v2.2：带伴奏歌曲 + 单声道/双声道相同 → 不阻塞地建议高精度模式 (不自动开启)
@@ -4305,7 +4536,8 @@
     }
 
     // 调性自动评估
-    function detectBestKey(notes) {
+    function detectBestKey(notes, opts) {
+      opts = opts || {};
       // 简谱 1=X 即调号：优先选择让调外音 (临时升降号) 时值最少的大调，
       // 再用 Krumhansl 大调/关系小调轮廓 + 首尾音主音权重打破平局。
       const pc = new Array(12).fill(0);
@@ -4328,14 +4560,30 @@
       };
       const lastPc = ((real[real.length - 1].midi % 12) + 12) % 12;
       const scale = [0, 2, 4, 5, 7, 9, 11];
+      let ch = null;
+      if (opts.chroma && opts.chroma.length === 12) { const t = opts.chroma.reduce((a, b) => a + b, 0); if (t > 0) ch = opts.chroma.map(v => v / t); }
+      const corrC = (prof, root) => {
+        let mx = 0, my = 0;
+        for (let i = 0; i < 12; i++) { mx += prof[i]; my += ch[(root + i) % 12]; }
+        mx /= 12; my /= 12;
+        let sxy = 0, sxx = 0, syy = 0;
+        for (let i = 0; i < 12; i++) { const a = prof[i] - mx, b = ch[(root + i) % 12] - my; sxy += a * b; sxx += a * a; syy += b * b; }
+        return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+      };
       let bestKey = 'C', bestScore = -Infinity;
       for (const [keyName, baseMidi] of Object.entries(KEY_BASE_MIDI)) {
         const root = baseMidi % 12;
         let outside = 0;
         for (let i = 0; i < 12; i++) if (!scale.includes(i)) outside += pc[(root + i) % 12];
         const tonal = Math.max(corr(MAJOR_PROFILE, root), corr(MINOR, (root + 9) % 12));
-        const endsHome = (lastPc === root || lastPc === (root + 9) % 12) ? 0.04 : 0;
-        const score = -2.5 * outside / total + 0.5 * tonal + endsHome;
+        const endsHome = (lastPc === root || lastPc === (root + 9) % 12) ? (opts.endsHome || 0.04) : 0;
+        let score = -2.5 * outside / total + 0.5 * tonal + endsHome;
+        if (ch) {
+          // v8：伴奏/和声的音级分布 (混音色度) 同样打分，解决五声音阶旋律在 1=X / 1=X+5 / 1=X+7 之间的歧义
+          let oc = 0;
+          for (let i = 0; i < 12; i++) if (!scale.includes(i)) oc += ch[(root + i) % 12];
+          score += (opts.chromaWeight || 1) * (-2.5 * oc + 0.5 * Math.max(corrC(MAJOR_PROFILE, root), corrC(MINOR, (root + 9) % 12)));
+        }
         if (score > bestScore) { bestScore = score; bestKey = keyName; }
       }
       return bestKey;

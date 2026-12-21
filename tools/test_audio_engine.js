@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { transcribe, score } = require('./audio_bench');
-const { buildCases, buildSongCases } = require('./audio_synth');
+const { buildCases, buildSongCases, buildMeterCases } = require('./audio_synth');
 
 (async () => {
   delete process.env.JIANPU_PIANO_SAMPLES; // keep the test self-contained
@@ -47,6 +47,18 @@ const { buildCases, buildSongCases } = require('./audio_synth');
     if (!ok) failed++;
     console.log(`${ok ? '✔' : '✘'} dual-mono hint: stereo ${st.hiAccSuggested}, dual-mono ${dm.hiAccSuggested}, mono ${mo.hiAccSuggested}`);
   }
+  // v8: meter (3/4, 6/8, pickup) and tempo-octave cases: printed meter, exact tempo (not ×2/×½) and bar placement
+  for (const c of buildMeterCases()) {
+    const out = await transcribe(html, c.samples, c.sampleRate, c.mode);
+    const s = score(out, c.ref);
+    const exactTempo = Math.abs(s.bpm / c.ref.bpm - 1) <= 0.04;
+    const ok = s.meterOk && exactTempo && (s.barAcc == null || s.barAcc >= 0.9) && s.F >= 0.8;
+    if (!ok) failed++;
+    console.log(`${ok ? '✔' : '✘'} [meter] ${c.name}: ${out.timeSig} (${c.ref.timeSig})  bpm ${s.bpm}/${c.ref.bpm}  bar ${s.barAcc == null ? '–' : (100 * s.barAcc).toFixed(0) + '%'}  F1 ${(100 * s.F).toFixed(0)}%`);
+  }
+  // the 4/4 synthetic suite must stay 4/4 with the first note on the downbeat
+  const not44 = rows.filter((r) => r.timeSig && r.timeSig !== '4/4').length;
+  if (not44) { failed++; console.log(`✘ ${not44} 4/4 case(s) detected in another meter`); }
   const meanF = rows.reduce((a, r) => a + r.F, 0) / rows.length;
   console.log(`mean F1 ${(100 * meanF).toFixed(1)}%`);
   if (meanF < 0.93) { console.log('✘ mean F1 below 93%'); failed++; }
