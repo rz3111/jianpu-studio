@@ -307,7 +307,9 @@ function makeCase(name, key, baseOct, items, bpm, render, opts = {}) {
   if (opts.reverb) addReverb(buf, opts.reverb, 9);
   if (opts.noise2) addNoise(buf, opts.noise2, 42);
   normalize(buf);
-  return { name, sampleRate: SR, samples: buf, mode: opts.mode || 'vocal', ref: { notes, bpm, key, lead, approx: false } };
+  // barOrigin: a downbeat (steady-tempo cases only), for the bar-placement metric
+  const barOrigin = opts.rubato ? null : lead + (opts.pickup || 0) * 60 / bpm;
+  return { name, sampleRate: SR, samples: buf, mode: opts.mode || 'vocal', ref: { notes, bpm, key, lead, barOrigin, timeSig: opts.timeSig || '4/4', approx: false } };
 }
 
 function buildCases() {
@@ -446,7 +448,7 @@ function makeSongCase(name, key, vocalOct, verses, bpm, opts = {}) {
   if (opts.mono) { for (let i = 0; i < n; i++) { const m = (L[i] + R[i]) / 2; L[i] = m; R[i] = m; } }
   let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(L[i]), Math.abs(R[i]));
   for (let i = 0; i < n; i++) { L[i] *= 0.85 / m; R[i] *= 0.85 / m; }
-  return { name, sampleRate: SR, samples: opts.mono ? L : [L, R], mode: 'song_accompaniment', vocalToAccDb, ref: { notes: vocal, bpm, key, approx: false } };
+  return { name, sampleRate: SR, samples: opts.mono ? L : [L, R], mode: 'song_accompaniment', vocalToAccDb, ref: { notes: vocal, bpm, key, barOrigin: opts.rubato ? null : 0.5, timeSig: '4/4', approx: false } };
 }
 function buildSongCases() {
   return [
@@ -456,6 +458,70 @@ function buildSongCases() {
     makeSongCase('song_mono_F_88', 'F', 0, [MEL_A, MEL_B], 88, { mono: true, reverb: 0.15 }),
     makeSongCase('song_quietvox_E_96', 'E', 0, [MEL_B, MEL_A], 96, { vocalDb: -7, leadGain: 1.4, leadPan: 0.5 }),
   ];
+}
+
+// ---------------------------------------------------------------- meter / tempo-octave cases (v8)
+// 3/4 and 6/8 pieces (waltz accompaniment, compound "row your boat"), a 3/4 tune with a pickup
+// beat, and a slow 4/4 band ballad written in 8ths/16ths at 64 BPM (the classic ×2 tempo trap).
+// ref.timeSig is the printed meter; ref.pickup = beats before the first downbeat.
+const MEL_WALTZ = [[1,0,2],[3,0,1],[5,0,2],[3,0,1],[4,0,1],[3,0,1],[2,0,1],[1,0,3],
+                   [5,0,2],[6,0,1],[5,0,2],[3,0,1],[2,0,1],[3,0,1],[4,0,1],[3,0,3],
+                   [6,0,2],[5,0,1],[4,0,2],[2,0,1],[5,0,1],[4,0,1],[3,0,1],[2,0,3],
+                   [1,0,1],[2,0,1],[3,0,1],[5,0,2],[1,1,1],[7,0,1],[6,0,1],[2,0,1],[1,0,3]];
+// happy-birthday-like 3/4 line with a one-beat pickup (5 5 | 6 5 1' | 7 - 5 5 | ...)
+const MEL_PICKUP = [[5,-1,0.75],[5,-1,0.25],[6,-1,1],[5,-1,1],[1,0,1],[7,-1,2],[5,-1,0.75],[5,-1,0.25],
+                    [6,-1,1],[5,-1,1],[2,0,1],[1,0,2],[5,-1,0.75],[5,-1,0.25],[5,0,1],[3,0,1],[1,0,1],
+                    [7,-1,1],[6,-1,2],[4,0,0.75],[4,0,0.25],[3,0,1],[1,0,1],[2,0,1],[1,0,2]];
+// 6/8 in quarter-note beats (eighth = 0.5): row, row, row your boat
+const MEL_68 = [[1,0,1.5],[1,0,1.5],[1,0,1],[2,0,0.5],[3,0,1.5],[3,0,1],[2,0,0.5],[3,0,1],[4,0,0.5],[5,0,3],
+                [1,1,0.5],[1,1,0.5],[1,1,0.5],[5,0,0.5],[5,0,0.5],[5,0,0.5],[3,0,0.5],[3,0,0.5],[3,0,0.5],[1,0,0.5],[1,0,0.5],[1,0,0.5],
+                [5,0,1],[4,0,0.5],[3,0,1],[2,0,0.5],[1,0,3]];
+// slow ballad in 16ths/8ths (4/4, 64 BPM)
+const MEL_SLOW = [[3,0,0.5],[5,0,0.25],[6,0,0.25],[1,1,0.75],[6,0,0.25],[5,0,0.5],[3,0,0.5],[2,0,1],
+                  [3,0,0.25],[2,0,0.25],[1,0,0.5],[2,0,0.5],[3,0,0.5],[5,0,1.5],[0,0,0.5],
+                  [6,0,0.5],[5,0,0.25],[6,0,0.25],[1,1,0.5],[2,1,0.5],[3,1,0.75],[2,1,0.25],[1,1,0.5],[6,0,0.5],
+                  [5,0,0.5],[3,0,0.25],[5,0,0.25],[6,0,0.5],[1,1,0.5],[2,1,2]];
+
+function meterAccomp(key, bpm, lead, totalBeats, meter, seed, velScale = 1) {
+  // waltz (3/4): bass on 1, chord on 2 and 3. 6/8: bass on eighth 1 and 4, chord on the other eighths
+  const root = KEY_ROOT[key] - 12, prog = [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]];
+  const spb = 60 / bpm, notes = [], r = rng(seed);
+  const barBeats = meter === '6/8' ? 3 : 3;
+  const slots = meter === '6/8' ? [[0, 'b'], [0.5, 'c'], [1, 'c'], [1.5, 'b'], [2, 'c'], [2.5, 'c']] : [[0, 'b'], [1, 'c'], [2, 'c']];
+  const len = meter === '6/8' ? 0.5 : 1;
+  for (let bar = 0; bar * barBeats < totalBeats; bar++) {
+    const ch = prog[bar % 4], t0 = lead + bar * barBeats * spb;
+    for (const [b, kind] of slots) {
+      if (kind === 'b') notes.push({ on: t0 + b * spb, off: t0 + (b + len * (meter === '6/8' ? 3 : 1)) * spb, midi: root + ch[0] - 12, vel: velScale * 0.13 });
+      else for (const iv of ch) notes.push({ on: t0 + b * spb + 0.004 * r(), off: t0 + (b + len) * spb, midi: root + iv, vel: velScale * 0.05 });
+    }
+  }
+  return notes;
+}
+function makeMeterCase(name, key, baseOct, items, bpm, render, timeSig, opts = {}) {
+  const c = makeCase(name, key, baseOct, items, bpm, render, Object.assign({}, opts, { accomp: null, timeSig }));
+  if (opts.meterAccomp) {
+    const lead = opts.lead == null ? 0.6 : opts.lead;
+    const pick = opts.pickup || 0, spb = 60 / bpm;
+    const total = items.reduce((s, x) => s + x[2], 0);
+    const acc = meterAccomp(key, bpm, lead + pick * spb, total - pick, timeSig, 99, opts.accVel || 1);
+    const buf = new Float32Array(c.samples.length);
+    renderPiano(buf, acc, { seed: 5 });
+    let m = 0; for (let i = 0; i < buf.length; i++) { c.samples[i] += buf[i] * 0.8; m = Math.max(m, Math.abs(c.samples[i])); }
+    for (let i = 0; i < buf.length; i++) c.samples[i] *= 0.8 / m;
+  }
+  c.ref.timeSig = timeSig; c.ref.pickup = opts.pickup || 0;
+  return c;
+}
+function buildMeterCases() {
+  return [
+    makeMeterCase('m_waltz_piano_C_132', 'C', 0, MEL_WALTZ, 132, renderPiano, '3/4', { mode: 'instrument', vel: 0.3, meterAccomp: true }),
+    makeMeterCase('m_waltz_voice_G_100', 'G', 0, MEL_WALTZ, 100, renderVoice, '3/4', { mode: 'vocal', vibCents: 40 }),
+    makeMeterCase('m_pickup_voice_F_96', 'F', 0, MEL_PICKUP, 96, renderVoice, '3/4', { mode: 'vocal', vibCents: 40, pickup: 1 }),
+    makeMeterCase('m_68_piano_D_120', 'D', 0, MEL_68, 120, renderPiano, '6/8', { mode: 'instrument', vel: 0.3, meterAccomp: true }),
+    makeMeterCase('m_68_voice_A_108', 'A', 0, MEL_68.concat(MEL_68), 108, renderVoice, '6/8', { mode: 'vocal', vibCents: 40 }),
+    Object.assign(makeSongCase('m_slow_ballad_A_64', 'A', 0, [MEL_SLOW, MEL_SLOW], 64, { reverb: 0.15 }), {}),
+  ].map((c) => { if (c.ref.pickup == null) c.ref.pickup = 0; return c; });
 }
 
 function writeWav(path, samples, sr) {
@@ -468,7 +534,7 @@ function writeWav(path, samples, sr) {
   fs.writeFileSync(path, b);
 }
 
-module.exports = { buildCases, buildSongCases, writeWav, SR, KEY_ROOT };
+module.exports = { buildCases, buildSongCases, buildMeterCases, writeWav, SR, KEY_ROOT };
 
 if (require.main === module) {
   // node tools/audio_synth.js <outdir>   → writes each case as WAV + ref JSON (for listening/debugging)
