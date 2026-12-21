@@ -6,11 +6,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Pure Frontend](https://img.shields.io/badge/Stack-Pure%20HTML%2FJS%2FCSS-emerald.svg)](index.html)
 [![Web Audio API](https://img.shields.io/badge/Web%20Audio-Powered-indigo.svg)](index.html)
-[![Version](https://img.shields.io/badge/version-v2.2-violet.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v3.0-violet.svg)](CHANGELOG.md)
 
 **简谱工坊 (Jianpu Studio)** 是一款专为中国音乐爱好者、民乐演奏者、流行弹唱歌手与音乐教师打造的现代开源音乐转谱工作站。无需安装复杂环境、无需后端服务器，一个 HTML 单文件在浏览器中即可运行。
 
-### 🆕 v2.2：带伴奏歌曲人声识别 + 高精度模式（2026-12-16）
+### 🆕 v3.0：全新界面 + 识别准确率大升级（2026-12-21）
+
+- **全新界面**：Apple 液态玻璃风格、简化布局、AI 引擎运行动效。
+- **五线谱识别**：扫描谱旋律 F1 72 → 90，支持 C / ¢ 拍号，临时记号、调号、拍号识别更准。
+- **音频转谱**：自动识别拍号（3/4、6/8、弱起）与速度，新增 ½× / 2× 速度按钮，定调更准。
+
+### v2.2：带伴奏歌曲人声识别 + 高精度模式（2026-12-16）
 
 - **带伴奏歌曲**：立体声中置提取 + 人声旋律跟踪，自动识别区分清唱 / 带伴奏歌曲 / 钢琴。
 - **🧠 高精度模式（可选）**：浏览器内 AI 人声分离（Spleeter），真实歌曲人声旋律 F1 再提升；单声道 / 现场录音会提示开启。
