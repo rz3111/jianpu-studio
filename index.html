@@ -885,12 +885,23 @@
           <div id="panelImage" class="space-y-4 hidden">
             <!-- 图片上传拖放区 -->
             <div id="imageDropZone" class="group border-2 border-dashed border-violet-200/80 hover:border-violet-500 rounded-2xl p-5 text-center transition-all duration-300 bg-gradient-to-b from-white/60 to-violet-50/30 hover:to-violet-50/60 cursor-pointer">
-              <input type="file" id="imageFileInput" accept="image/*" class="hidden" />
+              <input type="file" id="imageFileInput" accept="image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif,.avif,.tif,.tiff,.pdf,application/pdf" class="hidden" />
               <div class="w-11 h-11 mx-auto mb-2.5 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center group-hover:scale-110 group-hover:bg-violet-600 group-hover:text-white transition-all duration-300 shadow-sm">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
               </div>
-              <p class="text-xs sm:text-sm font-semibold text-slate-800">上传五线谱图片或乐谱截图</p>
-              <p class="text-[11px] text-slate-400 mt-1">支持 PNG / JPG / WEBP（手机拍摄需光照均匀、尽量水平正对）</p>
+              <p class="text-xs sm:text-sm font-semibold text-slate-800">上传五线谱图片、截图或 PDF 乐谱</p>
+              <p class="text-[11px] text-slate-400 mt-1">支持 PNG / JPG / WEBP / BMP / GIF / AVIF / TIFF / PDF，也可直接粘贴截图（手机拍摄需光照均匀、尽量水平正对）</p>
+            </div>
+
+            <!-- PDF 多页选择 -->
+            <div id="pdfPageBar" class="hidden bg-white/90 border border-slate-200/70 rounded-2xl px-3 py-2 shadow-2xs">
+              <div class="flex items-center gap-2 text-xs text-slate-700">
+                <span class="shrink-0 font-semibold">PDF</span>
+                <span id="pdfPageInfo" class="truncate text-slate-500 min-w-0 flex-1">共 1 页</span>
+                <button type="button" onclick="pdfStepPage(-1)" class="shrink-0 w-7 h-7 rounded-lg bg-white border border-slate-200 hover:text-indigo-600 cursor-pointer" title="上一页">‹</button>
+                <select id="pdfPageSelect" onchange="pdfSelectPage(this.value)" class="shrink-0 text-xs rounded-lg border border-slate-200 bg-white px-1.5 py-1 focus:ring-indigo-500"></select>
+                <button type="button" onclick="pdfStepPage(1)" class="shrink-0 w-7 h-7 rounded-lg bg-white border border-slate-200 hover:text-indigo-600 cursor-pointer" title="下一页">›</button>
+              </div>
             </div>
 
             <!-- 谱号与识谱参数控制 -->
@@ -1067,6 +1078,10 @@
                 <option value="F">1 = F (F大调)</option>
                 <option value="Bb">1 = bB (降B大调)</option>
                 <option value="Eb">1 = bE (降E大调)</option>
+                <option value="Ab">1 = bA (降A大调)</option>
+                <option value="Db">1 = bD (降D大调)</option>
+                <option value="B">1 = B (B大调)</option>
+                <option value="F#">1 = #F (升F大调)</option>
               </select>
             </div>
             <div>
@@ -1772,8 +1787,17 @@
       'E': 64,
       'F': 65,
       'Bb': 58,
-      'Eb': 63
+      'Eb': 63,
+      // v3.1：五线谱 / MusicXML 导入支持全部大调 (音频自动定调仍只在上面 8 个调中选择)
+      'Ab': 56,
+      'Db': 61,
+      'B': 59,
+      'F#': 54,
+      'Gb': 54,
+      'C#': 61,
+      'Cb': 59
     };
+    const AUDIO_KEY_CANDIDATES = ['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb'];
 
     // 半音偏移到大调简谱唱名映射
     const SEMITONE_TO_JIANPU = [
@@ -4571,7 +4595,7 @@
         return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
       };
       let bestKey = 'C', bestScore = -Infinity;
-      for (const [keyName, baseMidi] of Object.entries(KEY_BASE_MIDI)) {
+      for (const [keyName, baseMidi] of AUDIO_KEY_CANDIDATES.map(k => [k, KEY_BASE_MIDI[k]])) {
         const root = baseMidi % 12;
         let outside = 0;
         for (let i = 0; i < 12; i++) if (!scale.includes(i)) outside += pc[(root + i) % 12];
@@ -4709,20 +4733,266 @@
      *    - Delete 键删除误识别音符
      * 7. 标准 MusicXML 3.1 深度解析导入引擎 (100% 精准无损通道)
      */
-    function handleImageFile(file) {
-      switchInputTab('image');
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const cleanName = file.name.replace(/\.[^/.]+$/, '');
-          document.getElementById('scoreTitleInput').value = cleanName;
-          processSheetImage(img);
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+    // ===== 乐谱文件导入：图片（含 BMP/GIF/AVIF/TIFF）与 PDF =====
+    // 第三方组件按需加载（仅在上传 PDF / TIFF 时才下载）；多个 CDN 依次尝试，国内网络也能用
+    const OMR_CDN_BASES = [
+      'https://cdn.jsdelivr.net/npm/',
+      'https://registry.npmmirror.com/{pkg}/{ver}/files/',
+      'https://unpkg.com/'
+    ];
+    const OMR_LIBS = {
+      pdfjs: { pkg: 'pdfjs-dist', ver: '3.11.174', path: 'build/pdf.min.js' },
+      pdfjsWorker: { pkg: 'pdfjs-dist', ver: '3.11.174', path: 'build/pdf.worker.min.js' },
+      pako: { pkg: 'pako', ver: '1.0.11', path: 'dist/pako.min.js' },
+      utif: { pkg: 'utif', ver: '3.1.0', path: 'UTIF.js' }
+    };
+    function omrLibUrl(lib, base) {
+      return base.includes('{pkg}')
+        ? base.replace('{pkg}', lib.pkg).replace('{ver}', lib.ver) + lib.path
+        : `${base}${lib.pkg}@${lib.ver}/${lib.path}`;
     }
+    const _omrScriptCache = {};
+    function omrInjectScript(url) {
+      return new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = url; sc.async = true; sc.crossOrigin = 'anonymous';
+        sc.onload = () => resolve(url);
+        sc.onerror = () => { sc.remove(); reject(new Error(url)); };
+        document.head.appendChild(sc);
+      });
+    }
+    // 返回实际可用的 CDN 前缀，供 pdf.js worker 使用同一来源
+    function omrLoadLib(key, label) {
+      if (!_omrScriptCache[key]) {
+        _omrScriptCache[key] = (async () => {
+          for (const base of OMR_CDN_BASES) {
+            try { await omrInjectScript(omrLibUrl(OMR_LIBS[key], base)); return base; } catch (e) {}
+          }
+          delete _omrScriptCache[key];
+          throw new Error(`${label || '组件'}加载失败，请检查网络后重试`);
+        })();
+      }
+      return _omrScriptCache[key];
+    }
+    function omrCanvasToImage(canvas) {
+      return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (!blob) { reject(new Error('页面渲染失败')); return; }
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('页面渲染失败'));
+          img.src = URL.createObjectURL(blob);
+        }, 'image/png');
+      });
+    }
+    function omrFileKind(file) {
+      const name = (file.name || '').toLowerCase();
+      const type = (file.type || '').toLowerCase();
+      if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+      if (type === 'image/tiff' || /\.tiff?$/.test(name)) return 'tiff';
+      if (/\.(heic|heif)$/.test(name) || /heic|heif/.test(type)) return 'heic';
+      if (type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|gif|avif|svg|ico)$/.test(name)) return 'image';
+      return 'unknown';
+    }
+
+    const PDF_STATE = { doc: null, pages: 0, page: 1, name: '' };
+    const PDF_MAX_MERGE = 10;
+
+    async function handleImageFile(file) {
+      if (!file) return;
+      switchInputTab('image');
+      const kind = omrFileKind(file);
+      const cleanName = (file.name || '乐谱').replace(/\.[^/.]+$/, '');
+      try {
+        if (kind === 'pdf') { await openPdfScore(file, cleanName); return; }
+        hidePdfPageBar();
+        let img;
+        if (kind === 'tiff') {
+          showToast('正在解码 TIFF 图片...', 'info');
+          await omrLoadLib('pako', 'TIFF 解码组件');
+          await omrLoadLib('utif', 'TIFF 解码组件');
+          const buf = await file.arrayBuffer();
+          const ifds = UTIF.decode(buf);
+          if (!ifds.length) throw new Error('TIFF 中没有图像');
+          UTIF.decodeImage(buf, ifds[0]);
+          const rgba = UTIF.toRGBA8(ifds[0]);
+          const c = document.createElement('canvas');
+          c.width = ifds[0].width; c.height = ifds[0].height;
+          c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.length), c.width, c.height), 0, 0);
+          img = await omrCanvasToImage(c);
+        } else {
+          img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            const url = URL.createObjectURL(file);
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error(kind === 'heic'
+              ? '当前浏览器无法打开 HEIC 照片，请在相册里导出为 JPG 后再上传（iPhone 设置 › 相机 › 格式 › 兼容性最佳）'
+              : '无法读取该图片，请换成 PNG / JPG / PDF 格式'));
+            im.src = url;
+          });
+        }
+        document.getElementById('scoreTitleInput').value = cleanName;
+        processSheetImage(img);
+      } catch (err) {
+        console.error(err);
+        showToast(err && err.message ? err.message : '文件读取失败', 'error');
+      }
+    }
+
+    async function openPdfScore(file, cleanName) {
+      showToast('正在打开 PDF 乐谱...', 'info');
+      const base = await omrLoadLib('pdfjs', 'PDF 组件');
+      const lib = window.pdfjsLib;
+      if (!lib) throw new Error('PDF 组件加载失败，请检查网络后重试');
+      lib.GlobalWorkerOptions.workerSrc = omrLibUrl(OMR_LIBS.pdfjsWorker, base);
+      const data = new Uint8Array(await file.arrayBuffer());
+      let doc;
+      try {
+        doc = await lib.getDocument({ data }).promise;
+      } catch (e) {
+        if (e && e.name === 'PasswordException') throw new Error('该 PDF 有密码保护，请先解除密码再上传');
+        throw new Error('无法解析该 PDF 文件');
+      }
+      if (PDF_STATE.doc && PDF_STATE.doc !== doc) { try { PDF_STATE.doc.destroy(); } catch (e) {} }
+      PDF_STATE.doc = doc; PDF_STATE.pages = doc.numPages; PDF_STATE.page = 1; PDF_STATE.name = cleanName;
+      document.getElementById('scoreTitleInput').value = cleanName;
+      buildPdfPageBar();
+      await pdfSelectPage(1);
+    }
+
+    async function renderPdfPageCanvas(pageNo, targetWidth) {
+      const page = await PDF_STATE.doc.getPage(pageNo);
+      const base = page.getViewport({ scale: 1 });
+      // 约 300 DPI，最长边不超过 3400px，保证谱线清晰又不过度占内存
+      let scale = targetWidth ? targetWidth / base.width : 300 / 72;
+      scale = Math.min(scale, 3400 / Math.max(base.width, base.height));
+      const vp = page.getViewport({ scale });
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(vp.width));
+      c.height = Math.max(1, Math.round(vp.height));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: vp, background: 'rgb(255,255,255)' }).promise;
+      page.cleanup();
+      return omrTrimBlankRows(c);
+    }
+
+    // 裁掉页面上下大片空白（如只有几行谱的 A4 页），让大图更紧凑、合并多页时不留白
+    function omrTrimBlankRows(c) {
+      const w = c.width, h = c.height;
+      const data = c.getContext('2d').getImageData(0, 0, w, h).data;
+      const step = Math.max(1, Math.floor(w / 600));
+      const rowInk = (y) => {
+        let cnt = 0;
+        for (let x = 0; x < w; x += step) {
+          const i = (y * w + x) * 4;
+          if (data[i] + data[i + 1] + data[i + 2] < 480) { if (++cnt > 2) return true; }
+        }
+        return false;
+      };
+      let top = 0, bot = h - 1;
+      while (top < h && !rowInk(top)) top++;
+      while (bot > top && !rowInk(bot)) bot--;
+      if (top >= bot) return c;
+      const pad = Math.round(h * 0.02);
+      top = Math.max(0, top - pad); bot = Math.min(h - 1, bot + pad);
+      if (bot - top + 1 > h * 0.9) return c;
+      const out = document.createElement('canvas');
+      out.width = w; out.height = bot - top + 1;
+      const g = out.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, out.height);
+      g.drawImage(c, 0, top, w, out.height, 0, 0, w, out.height);
+      return out;
+    }
+
+    async function pdfSelectPage(val) {
+      if (!PDF_STATE.doc) return;
+      const sel = document.getElementById('pdfPageSelect');
+      try {
+        let canvas;
+        if (val === 'all') {
+          const n = Math.min(PDF_STATE.pages, PDF_MAX_MERGE);
+          showToast(`正在合并前 ${n} 页并识别，页数较多时需要稍等...`, 'info');
+          const parts = [];
+          for (let i = 1; i <= n; i++) parts.push(await renderPdfPageCanvas(i));
+          const W = Math.max(...parts.map(p => p.width));
+          const H = parts.reduce((a, p) => a + p.height, 0);
+          canvas = document.createElement('canvas');
+          canvas.width = W; canvas.height = Math.min(H, 32000);
+          const g = canvas.getContext('2d');
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, canvas.height);
+          let y = 0; for (const p of parts) { g.drawImage(p, 0, y); y += p.height; }
+          if (sel) sel.value = 'all';
+          document.getElementById('scoreTitleInput').value = PDF_STATE.name;
+        } else {
+          const pg = Math.max(1, Math.min(PDF_STATE.pages, parseInt(val, 10) || 1));
+          PDF_STATE.page = pg;
+          if (sel) sel.value = String(pg);
+          if (PDF_STATE.pages > 1) showToast(`正在识别第 ${pg} / ${PDF_STATE.pages} 页...`, 'info');
+          canvas = await renderPdfPageCanvas(pg);
+          document.getElementById('scoreTitleInput').value = PDF_STATE.pages > 1 ? `${PDF_STATE.name}（第${pg}页）` : PDF_STATE.name;
+        }
+        updatePdfPageInfo(val);
+        const img = await omrCanvasToImage(canvas);
+        processSheetImage(img);
+      } catch (err) {
+        console.error(err);
+        showToast(err && err.message ? err.message : 'PDF 页面渲染失败', 'error');
+      }
+    }
+
+    function pdfStepPage(d) {
+      if (!PDF_STATE.doc) return;
+      const sel = document.getElementById('pdfPageSelect');
+      const cur = sel && sel.value === 'all' ? 1 : PDF_STATE.page;
+      const next = Math.max(1, Math.min(PDF_STATE.pages, cur + d));
+      if (next !== cur || (sel && sel.value === 'all')) pdfSelectPage(next);
+    }
+
+    function buildPdfPageBar() {
+      const bar = document.getElementById('pdfPageBar');
+      const sel = document.getElementById('pdfPageSelect');
+      if (!bar || !sel) return;
+      let html = '';
+      for (let i = 1; i <= PDF_STATE.pages; i++) html += `<option value="${i}">第 ${i} 页</option>`;
+      if (PDF_STATE.pages > 1) html += `<option value="all">全部页面${PDF_STATE.pages > PDF_MAX_MERGE ? `（前 ${PDF_MAX_MERGE} 页）` : ''}</option>`;
+      sel.innerHTML = html;
+      bar.classList.remove('hidden');
+    }
+    function updatePdfPageInfo(val) {
+      const info = document.getElementById('pdfPageInfo');
+      if (!info) return;
+      const n = PDF_STATE.pages;
+      info.textContent = val === 'all'
+        ? `${PDF_STATE.name} · 已合并 ${Math.min(n, PDF_MAX_MERGE)} 页`
+        : `${PDF_STATE.name} · 共 ${n} 页`;
+      info.title = PDF_STATE.name;
+    }
+    function hidePdfPageBar() {
+      const bar = document.getElementById('pdfPageBar');
+      if (bar) bar.classList.add('hidden');
+      if (PDF_STATE.doc) { try { PDF_STATE.doc.destroy(); } catch (e) {} }
+      PDF_STATE.doc = null; PDF_STATE.pages = 0;
+    }
+
+    // 在“五线谱识别”页直接 Ctrl+V 粘贴截图
+    document.addEventListener('paste', (e) => {
+      if (STATE.currentInputTab !== 'image') return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (const it of items) {
+        if (it.kind === 'file') {
+          const f = it.getAsFile();
+          if (f && (f.type.startsWith('image/') || f.type === 'application/pdf')) {
+            e.preventDefault();
+            handleImageFile(f.name ? f : new File([f], '粘贴的乐谱.png', { type: f.type }));
+            return;
+          }
+        }
+      }
+    });
 
     let lastLoadedSheetImg = null;
     function reprocessSheetImage() {
@@ -5812,10 +6082,20 @@
 
         // ===== 谱号 =====
         const headerLimit = st.x0 + s * 4.5;
-        const clefCands = comps.filter(c => c.x0 <= headerLimit && c.x0 >= st.x0 - s && c.h >= s * 2.2 && c.w >= s * 1.0)
+        // v9：多声部总谱左侧的方括号 / 连谱线高度远超五线 (谱号最高约 7.5 个线距)，不是谱号
+        const clefCands = comps.filter(c => c.x0 <= headerLimit && c.x0 >= st.x0 - s && c.h >= s * 2.2 && c.w >= s * 1.0 && c.h <= s * 9.5)
           .sort((a, b) => a.x0 - b.x0);
         // 含实心符头核的组件 (首音符+符干) 不是谱号
-        const clefOk = clefCands.filter(c => c.h >= s * 4.5 || !(omrHasHeadCore(er, w, c, s) && omrVerticalStrokes(nb, w, c, 0.82).some(v => v.xb - v.xa + 1 <= Math.max(2, s * 0.25))));
+        let clefOk = clefCands.filter(c => c.h >= s * 4.5 || !(omrHasHeadCore(er, w, c, s) && omrVerticalStrokes(nb, w, c, 0.82).some(v => v.xb - v.xa + 1 <= Math.max(2, s * 0.25))));
+        // v9：总谱左侧方括号被谱表分区截断后高度与谱号相近，但它贴着分区上/下边界；
+        // 若其右侧紧挨着一个不贴边界的高组件 (真正的谱号)，丢弃方括号
+        const touchesRegion = (c) => c.y0 <= yTop + 1 || c.y1 >= yBot - 1;
+        for (let q = 0; q < clefOk.length - 1; q++) {
+          const c = clefOk[q];
+          if (!touchesRegion(c) || c.h < s * 5) continue;
+          const alt = clefOk.find(d => d !== c && d.x0 >= c.x1 - 1 && d.x0 <= c.x1 + s * 2 && d.h >= s * 4.5 && !touchesRegion(d));
+          if (alt) { clefOk.splice(q, 1); q--; }
+        }
         let clef = 'treble', clefComp = clefOk[0] || null;
         // v8：谱表左端紧贴页码/排练号等数字时，谱线起点被拉长，第一个“高组件”是数字。
         // 若首个候选不够高，而稍右处有上下都伸出五线的高 G 谱号形组件，则以它为谱号
@@ -5835,6 +6115,7 @@
             if (clef === 'alto' && clefComp.h < s * 3.6) clef = 'bass';
           } else if (clefComp.h >= s * 3.6 && clefComp.h < s * 4.8) clef = 'alto';
         }
+        if (opts.debug) st._clefDbg = { comp: clefComp && [clefComp.x0, clefComp.x1, clefComp.y0, clefComp.y1], cands: comps.filter(c => c.x0 <= headerLimit + s * 3 && c.x0 >= st.x0 - s * 2).map(c => [c.x0, c.x1, c.y0, c.y1]).slice(0, 8) };
         if (clefMode === 'treble' || clefMode === 'bass') clef = clefMode;
         else if (clefMode === 'grand') clef = (sIdx % 2 === 0) ? 'treble' : 'bass';
         st.clef = clef;
@@ -7741,6 +8022,7 @@
 
     // 加载内置测试五线谱图片
     function loadDemoSheetImage(type) {
+      try { hidePdfPageBar(); } catch (e) {}
       const canvas = document.createElement('canvas');
       canvas.width = 780;
       canvas.height = 210;
